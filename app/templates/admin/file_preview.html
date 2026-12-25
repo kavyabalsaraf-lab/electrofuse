@@ -1,0 +1,41 @@
+{% extends "admin/base_admin.html" %}
+{% block title %}Preview: {{ file_obj.original_filename }} — Admin{% endblock %}
+{% block page_heading %}File Preview — {{ file_obj.original_filename }}{% endblock %}
+
+{% block extra_css %}
+  {% if code_css %}<style>{{ code_css|safe }}</style>{% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="admin-card">
+  <div class="admin-card-header">
+    <div class="inline-actions">
+      <a class="btn btn-secondary btn-sm" href="{{ url_for('admin.file_manager', project_id=project.id, folder=file_obj.folder_id) }}">← Back to Folder</a>
+      <span class="badge badge-blue">.{{ file_obj.file_extension }}</span>
+      <span class="badge badge-purple">{{ format_size(file_obj.file_size) }}</span>
+      {% if file_obj.is_preview %}
+        <span class="badge badge-free">Public Preview</span>
+      {% else %}
+        <span class="badge badge-paid">🔒 Locked (Paid)</span>
+      {% endif %}
+    </div>
+    <span style="font-size:0.82rem; color:var(--text-muted);">MIME: {{ file_obj.mime_type }}</span>
+  </div>
+
+  {% if group == 'video' %}
+    <video controls style="width:100%; max-height:70vh; border-radius:var(--radius-md); background:#000;" src="{{ url_for('admin.file_stream', project_id=project.id, file_id=file_obj.id) }}"></video>
+  {% elif group == 'image' %}
+    <img src="{{ url_for('admin.file_stream', project_id=project.id, file_id=file_obj.id) }}" alt="{{ file_obj.original_filename }}" style="max-width:100%; max-height:72vh; border-radius:var(--radius-md); margin:0 auto;">
+  {% elif file_obj.file_extension == 'pdf' %}
+    <iframe src="{{ url_for('admin.file_stream', project_id=project.id, file_id=file_obj.id) }}" style="width:100%; height:75vh; border:1px solid var(--border-subtle); border-radius:var(--radius-md); background:#fff;" title="PDF Preview"></iframe>
+  {% elif code_html %}
+    <div class="code-preview-box">{{ code_html|safe }}</div>
+  {% else %}
+    <div class="empty-state">
+      <h3>Binary / Simulation / Design File</h3>
+      <p>Browser inline preview is not available for <code>.{{ file_obj.file_extension }}</code> files ({{ format_size(file_obj.file_size) }}). The file is safely stored in <code>private_storage/projects/</code> and never automatically extracted.</p>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}
+

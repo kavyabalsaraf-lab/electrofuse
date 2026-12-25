@@ -1,0 +1,2 @@
+"""WTForms package for Electrofuse."""
+

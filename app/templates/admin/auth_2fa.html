@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}2FA Verification — {{ site_name }}{% endblock %}
+{% block extra_css %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/auth.css') }}">
+{% endblock %}
+
+{% block content %}
+<section class="auth-section">
+  <div class="auth-card">
+    <div class="auth-header">
+      <span class="badge badge-blue" style="margin-bottom:10px;">Two-Factor Security</span>
+      <h1>Verify Identity</h1>
+      <p>Enter the 6-digit code from Google Authenticator or one of your backup recovery codes.</p>
+    </div>
+
+    <form class="auth-form" method="post" action="{{ url_for('admin.verify_2fa') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="form-group">
+        <label class="form-label" for="totpCode">Authenticator / Backup Code</label>
+        <input class="form-control" id="totpCode" name="code" type="text" required autocomplete="one-time-code" placeholder="123456 or ABCD-EF12" autofocus style="text-align:center; font-family:var(--font-mono); font-size:1.15rem; letter-spacing:0.12em;">
+      </div>
+      <button type="submit" class="btn btn-primary" style="width:100%;">Verify & Continue</button>
+    </form>
+
+    <p class="auth-footer">
+      <a class="auth-link" href="{{ url_for('admin.login') }}">← Start over</a>
+    </p>
+  </div>
+</section>
+{% endblock %}
+

@@ -1,0 +1,75 @@
+{% extends "admin/base_admin.html" %}
+{% block title %}2FA Security — Admin{% endblock %}
+{% block page_heading %}Two-Factor Authentication (TOTP){% endblock %}
+
+{% block content %}
+<div class="admin-card" style="max-width:680px;">
+  <div class="admin-card-header">
+    <h2>Authenticator Status</h2>
+    {% if admin.two_factor_enabled %}
+      <span class="badge badge-free">Enabled</span>
+    {% else %}
+      <span class="badge badge-paid">Not Enabled</span>
+    {% endif %}
+  </div>
+
+  {% if not fernet_ready %}
+    <div style="padding:14px; border-radius:var(--radius-sm); background:rgba(239,68,68,0.12); border:1px solid rgba(239,68,68,0.35); margin-bottom:16px; color:#FCA5A5; font-size:0.9rem;">
+      <code>FERNET_KEY</code> is missing from <code>.env</code>. Add one before activating 2FA.
+    </div>
+  {% endif %}
+
+  {% if backup_codes %}
+    <div style="padding:16px; border-radius:var(--radius-md); background:rgba(34,197,94,0.1); border:1px solid rgba(34,197,94,0.35); margin-bottom:20px;">
+      <h3 style="margin-bottom:8px; color:#86EFAC;">Save Your Backup Recovery Codes</h3>
+      <p style="font-size:0.86rem; color:var(--text-secondary); margin-bottom:12px;">Each code works once if you lose access to Google Authenticator. Only hashes are stored in the database, so these will not be shown again.</p>
+      <div style="display:grid; grid-template-columns:repeat(2,1fr); gap:8px; font-family:var(--font-mono); font-size:0.95rem;">
+        {% for c in backup_codes %}
+          <div style="padding:8px 12px; background:var(--bg-main); border:1px solid var(--border-subtle); border-radius:var(--radius-sm);">{{ c }}</div>
+        {% endfor %}
+      </div>
+    </div>
+  {% endif %}
+
+  {% if not admin.two_factor_enabled %}
+    {% if qr_data_uri %}
+      <p style="color:var(--text-secondary); margin-bottom:14px;">1. Scan this QR code in Google Authenticator (or enter the manual key below).</p>
+      <div style="display:flex; flex-wrap:wrap; align-items:center; gap:24px; margin-bottom:20px;">
+        <img src="{{ qr_data_uri }}" alt="TOTP QR Code" style="width:180px; height:180px; background:#fff; padding:8px; border-radius:var(--radius-sm);">
+        <div>
+          <div style="font-size:0.8rem; color:var(--text-muted); margin-bottom:4px;">Manual Entry Key</div>
+          <code style="font-family:var(--font-mono); font-size:0.95rem; color:#7DC0FF; word-break:break-all;">{{ pending_secret }}</code>
+        </div>
+      </div>
+      <form method="post" style="display:flex; flex-wrap:wrap; gap:12px; align-items:flex-end;">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="action" value="confirm_enroll">
+        <div class="form-group">
+          <label class="form-label" for="confirmCode">2. Enter 6-digit code to activate</label>
+          <input class="form-control" id="confirmCode" name="code" type="text" required placeholder="123456" style="width:180px; font-family:var(--font-mono);">
+        </div>
+        <button type="submit" class="btn btn-primary">Confirm & Activate 2FA</button>
+      </form>
+    {% else %}
+      <p style="color:var(--text-secondary); margin-bottom:16px;">Protect your Admin Portal with Google Authenticator-compatible TOTP codes and one-time backup recovery codes.</p>
+      <form method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="action" value="start_enroll">
+        <button type="submit" class="btn btn-primary" {% if not fernet_ready %}disabled{% endif %}>Start 2FA Setup</button>
+      </form>
+    {% endif %}
+  {% else %}
+    <p style="color:var(--text-secondary); margin-bottom:16px;">2FA is actively protecting your administrator login. To disable it, confirm your password below.</p>
+    <form method="post" data-confirm="Disable 2FA protection for this admin account?" style="display:flex; flex-wrap:wrap; gap:12px; align-items:flex-end;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="action" value="disable_2fa">
+      <div class="form-group">
+        <label class="form-label" for="disablePw">Current Password</label>
+        <input class="form-control" id="disablePw" name="password" type="password" required style="width:240px;">
+      </div>
+      <button type="submit" class="btn btn-danger">Disable 2FA</button>
+    </form>
+  {% endif %}
+</div>
+{% endblock %}
+

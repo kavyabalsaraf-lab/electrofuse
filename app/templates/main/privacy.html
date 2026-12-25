@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Privacy Policy — {{ site_name }}{% endblock %}
+
+{% block content %}
+<section class="page-hero">
+  <div class="container">
+    <h1>Privacy <span class="gradient-text">Policy</span></h1>
+    <p>How Electrofuse stores account details, purchase records, and uploaded payment proofs.</p>
+  </div>
+</section>
+<section class="section">
+  <div class="container" style="max-width:860px; display:flex; flex-direction:column; gap:18px;">
+    <div class="panel-card">
+      <h3 style="margin-bottom:8px;">Data We Collect</h3>
+      <p style="color:var(--text-secondary);">We collect only the information required to operate your account and fulfill project access: your name, email address, securely hashed password (or Google OAuth identifier), purchase history, and payment screenshots uploaded during manual UPI verification.</p>
+    </div>
+    <div class="panel-card">
+      <h3 style="margin-bottom:8px;">Private Storage of Payment Screenshots</h3>
+      <p style="color:var(--text-secondary);">Payment proof screenshots are saved in private server storage outside public static directories and are accessible only to authorized administrators during verification.</p>
+    </div>
+  </div>
+</section>
+{% endblock %}
+

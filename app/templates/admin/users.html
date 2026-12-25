@@ -1,0 +1,43 @@
+{% extends "admin/base_admin.html" %}
+{% block title %}User Management — Admin{% endblock %}
+{% block page_heading %}User Management{% endblock %}
+
+{% block content %}
+<div class="admin-card">
+  <div class="admin-card-header">
+    <form method="get" class="inline-actions">
+      <input class="form-control" type="search" name="q" value="{{ search }}" placeholder="Search name or email..." style="width:260px;">
+      <button type="submit" class="btn btn-secondary btn-sm">Search</button>
+    </form>
+    <span style="color:var(--text-secondary); font-size:0.86rem;">{{ users|length }} accounts</span>
+  </div>
+
+  {% if users %}
+    <div class="admin-table-wrap">
+      <table class="admin-table">
+        <thead><tr><th>Name</th><th>Email</th><th>Verified</th><th>Auth</th><th>Status</th><th>Action</th></tr></thead>
+        <tbody>
+          {% for u in users %}
+            <tr>
+              <td>{{ u.name }}</td>
+              <td>{{ u.email }}</td>
+              <td>{% if u.email_verified %}<span class="badge badge-free">Verified</span>{% else %}<span class="badge badge-paid">Unverified</span>{% endif %}</td>
+              <td>{{ 'Google' if u.google_id else 'Email' }}</td>
+              <td>{% if u.is_active %}<span class="badge badge-free">Active</span>{% else %}<span class="badge badge-error">Disabled</span>{% endif %}</td>
+              <td>
+                <form method="post" action="{{ url_for('admin.user_toggle_active', user_id=u.id) }}">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <button type="submit" class="btn btn-sm {{ 'btn-danger' if u.is_active else 'btn-success' }}">{{ 'Deactivate' if u.is_active else 'Activate' }}</button>
+                </form>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p style="color:var(--text-secondary);">No registered users match your query.</p>
+  {% endif %}
+</div>
+{% endblock %}
+

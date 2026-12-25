@@ -1,0 +1,19 @@
+[Unit]
+Description=Electrofuse Flask Marketplace (Gunicorn)
+After=network.target
+
+[Service]
+User=electrofuse
+Group=www-data
+WorkingDirectory=/var/www/electrofuse
+Environment="PATH=/var/www/electrofuse/.venv/bin"
+Environment="FLASK_ENV=production"
+ExecStart=/var/www/electrofuse/.venv/bin/gunicorn -c /var/www/electrofuse/deploy/gunicorn.conf.py run:app
+ExecReload=/bin/kill -s HUP $MAINPID
+Restart=always
+RestartSec=5
+PrivateTmp=true
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

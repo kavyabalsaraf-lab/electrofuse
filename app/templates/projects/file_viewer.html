@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}{{ file_obj.original_filename }} — {{ project.title }}{% endblock %}
+{% block extra_css %}
+  {% if code_css %}<style>{{ code_css|safe }}</style>{% endif %}
+{% endblock %}
+
+{% block content %}
+<section class="page-hero">
+  <div class="container" style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px;">
+    <div>
+      <a class="btn btn-ghost btn-sm" href="{{ url_for('projects.project_detail', slug=project.slug, folder=file_obj.folder_id) }}" style="margin-bottom:8px;">← Back to Folder</a>
+      <h1 style="font-size:1.6rem;">{{ file_obj.original_filename }}</h1>
+      <p>{{ project.title }} · .{{ file_obj.file_extension }} · {{ format_size(file_obj.file_size) }}</p>
+    </div>
+    {% if file_obj.is_preview %}
+      <span class="badge badge-free">Public Preview</span>
+    {% else %}
+      <span class="badge badge-blue">Authorized View</span>
+    {% endif %}
+  </div>
+</section>
+
+<section class="section">
+  <div class="container">
+    <div class="panel-card">
+      {% if group == 'video' %}
+        <video controls controlsList="nodownload" style="width:100%; max-height:72vh; border-radius:var(--radius-md); background:#000;" src="{{ url_for('projects.stream_file', slug=project.slug, file_id=file_obj.id) }}"></video>
+      {% elif group == 'image' %}
+        <img src="{{ url_for('projects.stream_file', slug=project.slug, file_id=file_obj.id) }}" alt="{{ file_obj.original_filename }}" style="max-width:100%; max-height:75vh; border-radius:var(--radius-md); margin:0 auto;">
+      {% elif file_obj.file_extension == 'pdf' %}
+        <iframe src="{{ url_for('projects.stream_file', slug=project.slug, file_id=file_obj.id) }}#toolbar=0" style="width:100%; height:78vh; border:1px solid var(--border-subtle); border-radius:var(--radius-md); background:#fff;" title="PDF Viewer"></iframe>
+      {% elif code_html %}
+        <div style="border-radius:var(--radius-md); overflow:auto; border:1px solid var(--border-subtle); background:#141824; max-height:75vh;">
+          {{ code_html|safe }}
+        </div>
+      {% else %}
+        <div class="empty-state">
+          <h3>Protected Design / Simulation File</h3>
+          <p>Inline browser preview is unavailable for <code>.{{ file_obj.file_extension }}</code> files ({{ format_size(file_obj.file_size) }}). Your access entitlement is verified and active inside your account.</p>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+</section>
+{% endblock %}

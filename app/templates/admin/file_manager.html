@@ -1,0 +1,173 @@
+{% extends "admin/base_admin.html" %}
+{% block title %}Files: {{ project.title }} — Admin{% endblock %}
+{% block page_heading %}File Manager — {{ project.title }}{% endblock %}
+
+{% block content %}
+<div class="admin-card">
+  <div class="fm-toolbar">
+    <nav class="fm-breadcrumb" aria-label="Folder breadcrumb">
+      <a href="{{ url_for('admin.file_manager') }}">All Projects</a>
+      <span>/</span>
+      <a href="{{ url_for('admin.file_manager', project_id=project.id) }}">{{ project.title }}</a>
+      {% for crumb in breadcrumbs %}
+        <span>/</span>
+        <a href="{{ url_for('admin.file_manager', project_id=project.id, folder=crumb.id) }}">{{ crumb.folder_name }}</a>
+      {% endfor %}
+    </nav>
+    <div class="inline-actions">
+      {% if current_folder %}
+        <a class="btn btn-ghost btn-sm" href="{{ url_for('admin.file_manager', project_id=project.id, folder=current_folder.parent_folder_id) }}">← Up</a>
+      {% endif %}
+      <a class="btn btn-secondary btn-sm" href="{{ url_for('admin.project_edit', project_id=project.id) }}">Edit Project Details</a>
+    </div>
+  </div>
+
+  <!-- Create Folder & Drag-Drop Upload -->
+  <div class="form-grid-2" style="margin-top:18px;">
+    <form method="post" action="{{ url_for('admin.folder_create', project_id=project.id) }}" class="panel-card" style="padding:18px; display:flex; flex-direction:column; gap:12px;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="parent_folder_id" value="{{ current_folder.id if current_folder else '' }}">
+      <h3>Create Subfolder</h3>
+      <input class="form-control" name="folder_name" type="text" required maxlength="140" placeholder="e.g., Demonstration Video, Source Code, Simulation Files">
+      <label class="checkbox-label">
+        <input type="checkbox" name="is_preview">
+        <span>Mark folder as Public Preview (unchecked = Locked 🔒)</span>
+      </label>
+      <button type="submit" class="btn btn-secondary btn-sm" style="align-self:flex-start;">+ Create Folder</button>
+    </form>
+
+    <form id="fmUploadForm" method="post" enctype="multipart/form-data" action="{{ url_for('admin.file_upload', project_id=project.id) }}" class="panel-card" style="padding:18px; display:flex; flex-direction:column; gap:10px;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="folder_id" value="{{ current_folder.id if current_folder else '' }}">
+      <div class="inline-actions" style="justify-content:space-between;">
+        <h3>Upload Files</h3>
+        <label class="checkbox-label" style="font-size:0.82rem;">
+          <input type="checkbox" name="is_preview" {% if current_folder and current_folder.is_preview %}checked{% endif %}>
+          <span>Public Preview</span>
+        </label>
+      </div>
+      <div id="fmDropzone" class="fm-dropzone" role="button" tabindex="0" aria-label="Drop files here or click to browse">
+        <div style="font-size:1.6rem; margin-bottom:6px;">⬆️</div>
+        <div style="font-weight:600;">Drag & drop videos, code, simulations, PDFs, or images here</div>
+        <div style="font-size:0.78rem; color:var(--text-secondary); margin-top:4px;">Code: 25 MB · Docs: 50 MB · Images: 15 MB · Video / Simulation ZIP: 500 MB</div>
+        <input id="fmFileInput" type="file" name="files" multiple style="display:none;">
+      </div>
+      <div id="fmUploadQueue" style="font-size:0.8rem; color:var(--text-secondary);"></div>
+      <div id="fmProgressWrap" class="fm-progress-wrap" style="display:none;">
+        <div class="fm-progress-bar"><div id="fmProgressFill" class="fm-progress-fill"></div></div>
+        <div class="inline-actions" style="justify-content:space-between;">
+          <span id="fmProgressText" style="font-size:0.8rem; color:#7DC0FF;"></span>
+          <div class="inline-actions">
+            <button id="fmCancelUpload" type="button" class="btn btn-danger btn-sm" style="display:none;">Cancel</button>
+            <button id="fmRetryUpload" type="button" class="btn btn-secondary btn-sm" style="display:none;">Retry</button>
+          </div>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Folders Grid -->
+<div class="admin-card">
+  <h2 style="margin-bottom:14px;">Folders ({{ subfolders|length }})</h2>
+  {% if subfolders %}
+    <div class="fm-grid">
+      {% for folder in subfolders %}
+        <div class="fm-item-card">
+          <a href="{{ url_for('admin.file_manager', project_id=project.id, folder=folder.id) }}" style="display:flex; flex-direction:column; gap:4px;">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <span style="font-size:1.7rem;">📁</span>
+              {% if folder.is_preview %}
+                <span class="badge badge-free">Public</span>
+              {% else %}
+                <span class="badge badge-paid">Locked</span>
+              {% endif %}
+            </div>
+            <div class="fm-item-name">{{ folder.folder_name }}</div>
+            <div class="fm-item-meta">{{ folder.files.count() }} files</div>
+          </a>
+          <form method="post" action="{{ url_for('admin.folder_rename', project_id=project.id, folder_id=folder.id) }}" class="inline-actions">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input class="form-control" name="folder_name" type="text" value="{{ folder.folder_name }}" style="padding:5px 8px; font-size:0.78rem;">
+            <button type="submit" class="btn btn-ghost btn-sm">Rename</button>
+          </form>
+          <form method="post" action="{{ url_for('admin.folder_delete', project_id=project.id, folder_id=folder.id) }}" data-confirm="Delete folder '{{ folder.folder_name }}' and all files inside it?">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-danger btn-sm" style="width:100%;">Delete Folder</button>
+          </form>
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <p style="color:var(--text-secondary); font-size:0.9rem;">No subfolders here yet.</p>
+  {% endif %}
+</div>
+
+<!-- Files Table -->
+<div class="admin-card">
+  <h2 style="margin-bottom:14px;">Files ({{ files|length }})</h2>
+  {% if files %}
+    <div class="admin-table-wrap">
+      <table class="admin-table">
+        <thead>
+          <tr><th>Name</th><th>Type</th><th>Size</th><th>Access</th><th>Move</th><th>Actions</th></tr>
+        </thead>
+        <tbody>
+          {% for f in files %}
+            {% set grp = classify_ext(f.file_extension) or 'file' %}
+            <tr>
+              <td>
+                <a class="auth-link" href="{{ url_for('admin.file_preview', project_id=project.id, file_id=f.id) }}">{{ f.original_filename }}</a>
+                <form method="post" action="{{ url_for('admin.file_rename', project_id=project.id, file_id=f.id) }}" class="inline-actions" style="margin-top:4px;">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <input class="form-control" type="text" name="original_filename" value="{{ f.original_filename }}" style="padding:4px 8px; font-size:0.76rem; width:190px;">
+                  <button type="submit" class="btn btn-ghost btn-sm" style="padding:4px 8px; font-size:0.72rem;">Rename</button>
+                </form>
+              </td>
+              <td><span class="badge badge-blue">.{{ f.file_extension }} ({{ grp }})</span></td>
+              <td>{{ format_size(f.file_size) }}</td>
+              <td>
+                <form method="post" action="{{ url_for('admin.file_toggle_preview', project_id=project.id, file_id=f.id) }}">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  {% if f.is_preview %}
+                    <button type="submit" class="badge badge-free" style="cursor:pointer;">Public Preview</button>
+                  {% else %}
+                    <button type="submit" class="badge badge-paid" style="cursor:pointer;">🔒 Locked</button>
+                  {% endif %}
+                </form>
+              </td>
+              <td>
+                <form method="post" action="{{ url_for('admin.file_move', project_id=project.id, file_id=f.id) }}" class="inline-actions">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <select class="form-control" name="target_folder_id" style="padding:4px 8px; font-size:0.78rem; width:130px;">
+                    <option value="">/ (Root)</option>
+                    {% for af in all_folders %}
+                      <option value="{{ af.id }}" {% if f.folder_id == af.id %}selected{% endif %}>{{ af.folder_name }}</option>
+                    {% endfor %}
+                  </select>
+                  <button type="submit" class="btn btn-ghost btn-sm">Move</button>
+                </form>
+              </td>
+              <td>
+                <div class="inline-actions">
+                  <a href="{{ url_for('admin.file_preview', project_id=project.id, file_id=f.id) }}" class="btn btn-secondary btn-sm">Preview</a>
+                  <form method="post" action="{{ url_for('admin.file_delete', project_id=project.id, file_id=f.id) }}" data-confirm="Permanently delete '{{ f.original_filename }}'?">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p style="color:var(--text-secondary); font-size:0.9rem;">No files uploaded in this folder yet. Use the drag-and-drop uploader above to add videos, source code, simulations, PDFs, or images.</p>
+  {% endif %}
+  <p style="margin-top:16px; font-size:0.76rem; color:var(--text-muted);">
+    Allowed formats: {{ allowed_extensions|join(', ') }}
+  </p>
+</div>
+{% endblock %}
+

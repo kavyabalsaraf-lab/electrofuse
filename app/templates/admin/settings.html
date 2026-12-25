@@ -1,0 +1,55 @@
+{% extends "admin/base_admin.html" %}
+{% block title %}Website Settings — Admin{% endblock %}
+{% block page_heading %}Website & Upload Settings{% endblock %}
+
+{% block content %}
+<div class="admin-card">
+  <h2 style="margin-bottom:14px;">Configuration</h2>
+  <form method="post" style="display:flex; flex-direction:column; gap:14px; max-width:720px;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="form-group">
+      <label class="form-label" for="upi_instructions">Checkout Payment Instructions</label>
+      <textarea class="form-control" id="upi_instructions" name="upi_instructions" rows="3">{{ upi_instructions }}</textarea>
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="extra_allowed_extensions">Extra Allowed Upload Extensions (comma-separated, e.g., hex, elf, bin)</label>
+      <input class="form-control" id="extra_allowed_extensions" name="extra_allowed_extensions" type="text" value="{{ extra_allowed_extensions }}">
+      <span class="auth-hint">Currently allowed: {{ allowed_extensions|join(', ') }}</span>
+    </div>
+    <div class="form-grid-2">
+      <div class="form-group">
+        <label class="form-label" for="support_email_override">Support Email (optional)</label>
+        <input class="form-control" id="support_email_override" name="support_email_override" type="email" value="{{ support_email_override }}">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="support_whatsapp_override">Support WhatsApp Number (optional)</label>
+        <input class="form-control" id="support_whatsapp_override" name="support_whatsapp_override" type="text" value="{{ support_whatsapp_override }}">
+      </div>
+    </div>
+    <button type="submit" class="btn btn-primary" style="align-self:flex-start;">Save Settings</button>
+  </form>
+</div>
+
+<div class="admin-card">
+  <h2 style="margin-bottom:14px;">Recent Contact Messages</h2>
+  {% if contact_messages %}
+    <div class="admin-table-wrap">
+      <table class="admin-table">
+        <thead><tr><th>From</th><th>Subject</th><th>Message</th></tr></thead>
+        <tbody>
+          {% for m in contact_messages %}
+            <tr>
+              <td><strong>{{ m.name }}</strong><div style="font-size:0.78rem; color:var(--text-muted);">{{ m.email }}</div></td>
+              <td>{{ m.subject }}</td>
+              <td style="max-width:360px; color:var(--text-secondary);">{{ m.message }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p style="color:var(--text-secondary);">No contact messages received yet.</p>
+  {% endif %}
+</div>
+{% endblock %}
+

@@ -1,0 +1,192 @@
+{% extends "base.html" %}
+{% block title %}{{ project.title }} — {{ site_name }}{% endblock %}
+{% block extra_css %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/home.css') }}">
+{% endblock %}
+
+{% block content %}
+<section class="page-hero">
+  <div class="container" style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-end; gap:20px;">
+    <div>
+      <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+        <span class="badge badge-blue">{{ project.category.name }}</span>
+        {% if unlocked %}
+          <span class="badge badge-free">Unlocked</span>
+        {% elif project.is_free %}
+          <span class="badge badge-free">Free (₹0)</span>
+        {% else %}
+          <span class="badge badge-paid">₹{{ "%.2f"|format(project.price) }}</span>
+        {% endif %}
+      </div>
+      <h1>{{ project.title }}</h1>
+      <p>{{ project.short_description or project.microcontroller or project.technology }}</p>
+    </div>
+
+    <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
+      {% if unlocked %}
+        <span class="badge badge-free" style="padding:10px 16px; font-size:0.9rem;">Full Folder Unlocked</span>
+      {% elif latest_payment and latest_payment.status == 'pending' %}
+        <a href="{{ url_for('projects.checkout', slug=project.slug) }}" class="btn btn-secondary btn-lg">Payment Pending Review</a>
+      {% else %}
+        <a href="{{ url_for('projects.checkout', slug=project.slug) }}" class="btn btn-primary btn-lg">
+          {% if project.is_free %}Unlock Free Project{% else %}Buy Now — ₹{{ "%.0f"|format(project.price) }}{% endif %}
+        </a>
+      {% endif %}
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container" style="display:flex; flex-direction:column; gap:28px;">
+    <!-- Windows Explorer-Style Folder Browser -->
+    <div class="explorer-preview" style="box-shadow:var(--shadow-card);">
+      <div class="explorer-titlebar" style="flex-wrap:wrap; gap:10px;">
+        <div style="display:flex; align-items:center; gap:12px;">
+          <div class="window-dots" aria-hidden="true"><span></span><span></span><span></span></div>
+          <strong>Electrofuse Explorer</strong>
+        </div>
+        <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
+          <form method="get" action="{{ url_for('projects.project_detail', slug=project.slug) }}" style="display:flex; gap:6px;">
+            {% if current_folder %}<input type="hidden" name="folder" value="{{ current_folder.id }}">{% endif %}
+            <input type="hidden" name="view" value="{{ view_mode }}">
+            <input class="form-control" type="search" name="q" value="{{ search_q }}" placeholder="Search folder..." style="padding:5px 10px; font-size:0.8rem; width:160px;">
+            <button type="submit" class="btn btn-ghost btn-sm">Find</button>
+          </form>
+          <a class="btn btn-sm {{ 'btn-primary' if view_mode == 'grid' else 'btn-ghost' }}" href="{{ url_for('projects.project_detail', slug=project.slug, folder=current_folder.id if current_folder else None, q=search_q, view='grid') }}">Grid</a>
+          <a class="btn btn-sm {{ 'btn-primary' if view_mode == 'list' else 'btn-ghost' }}" href="{{ url_for('projects.project_detail', slug=project.slug, folder=current_folder.id if current_folder else None, q=search_q, view='list') }}">List</a>
+        </div>
+      </div>
+
+      <div class="explorer-breadcrumb" style="display:flex; flex-wrap:wrap; justify-content:space-between; gap:10px; align-items:center;">
+        <div>
+          <a href="{{ url_for('projects.project_detail', slug=project.slug, view=view_mode) }}">Electrofuse</a> /
+          <a href="{{ url_for('main.explore', category=project.category.slug) }}">{{ project.category.name }}</a> /
+          <a href="{{ url_for('projects.project_detail', slug=project.slug, view=view_mode) }}">{{ project.title }}</a>
+          {% for crumb in breadcrumbs %}
+            / <a href="{{ url_for('projects.project_detail', slug=project.slug, folder=crumb.id, view=view_mode) }}">{{ crumb.folder_name }}</a>
+          {% endfor %}
+        </div>
+        {% if current_folder %}
+          <a href="{{ url_for('projects.project_detail', slug=project.slug, folder=current_folder.parent_folder_id, view=view_mode) }}" style="color:#6DB8FF;">← Back</a>
+        {% endif %}
+      </div>
+
+      <div style="display:grid; grid-template-columns:240px minmax(0,1fr); min-height:280px;">
+        <!-- Sidebar Tree -->
+        <aside style="border-right:1px solid var(--border-subtle); padding:14px; background:rgba(8,11,20,0.45); display:flex; flex-direction:column; gap:4px;">
+          <a href="{{ url_for('projects.project_detail', slug=project.slug, view=view_mode) }}" class="explorer-item" style="{% if not current_folder %}background:rgba(22,139,255,0.16); color:#fff;{% endif %}">
+            <span>🏠 Project Root</span>
+          </a>
+          {% for rf in root_folders %}
+            <a href="{{ url_for('projects.project_detail', slug=project.slug, folder=rf.id, view=view_mode) }}" class="explorer-item" style="{% if current_folder and current_folder.id == rf.id %}background:rgba(22,139,255,0.16); color:#fff;{% endif %}">
+              <span>📁 {{ rf.folder_name }}</span>
+              {% if not rf.is_preview and not unlocked %}
+                <span style="font-size:0.75rem;">🔒</span>
+              {% endif %}
+            </a>
+          {% endfor %}
+        </aside>
+
+        <!-- Folder Contents -->
+        <div style="padding:18px;">
+          {% if subfolders or files %}
+            {% if view_mode == 'grid' %}
+              <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(175px, 1fr)); gap:12px;">
+                {% for sf in subfolders %}
+                  <a href="{{ url_for('projects.project_detail', slug=project.slug, folder=sf.id, view=view_mode) }}" style="padding:14px; border-radius:var(--radius-md); background:var(--bg-secondary); border:1px solid var(--border-subtle); display:flex; flex-direction:column; gap:6px;">
+                    <div style="display:flex; justify-content:space-between;">
+                      <span style="font-size:1.6rem;">📁</span>
+                      {% if sf.is_preview or unlocked %}<span class="badge badge-free">Open</span>{% else %}<span class="badge badge-paid">🔒</span>{% endif %}
+                    </div>
+                    <strong style="font-size:0.88rem;">{{ sf.folder_name }}</strong>
+                    <span style="font-size:0.76rem; color:var(--text-muted);">{{ sf.files.count() }} files</span>
+                  </a>
+                {% endfor %}
+                {% for pf in files %}
+                  {% set can_open = pf.is_preview or unlocked %}
+                  <a href="{{ url_for('projects.view_file', slug=project.slug, file_id=pf.id) if can_open else url_for('projects.checkout', slug=project.slug) }}" style="padding:14px; border-radius:var(--radius-md); background:var(--bg-secondary); border:1px solid var(--border-subtle); display:flex; flex-direction:column; gap:6px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                      <span class="badge badge-blue">.{{ pf.file_extension }}</span>
+                      {% if can_open %}<span class="badge badge-free">View</span>{% else %}<span class="badge badge-paid">🔒</span>{% endif %}
+                    </div>
+                    <strong style="font-size:0.86rem; word-break:break-word;">{{ pf.original_filename }}</strong>
+                    <span style="font-size:0.74rem; color:var(--text-muted);">{{ format_size(pf.file_size) }}</span>
+                  </a>
+                {% endfor %}
+              </div>
+            {% else %}
+              <ul class="explorer-list" style="padding:0;">
+                {% for sf in subfolders %}
+                  <li class="explorer-item">
+                    <a href="{{ url_for('projects.project_detail', slug=project.slug, folder=sf.id, view=view_mode) }}" class="explorer-item-left" style="flex:1;">
+                      <span>📁 {{ sf.folder_name }}</span>
+                    </a>
+                    <span class="explorer-status {{ 'status-open' if (sf.is_preview or unlocked) else 'status-lock' }}">{{ 'Open' if (sf.is_preview or unlocked) else '🔒 Locked' }}</span>
+                  </li>
+                {% endfor %}
+                {% for pf in files %}
+                  {% set can_open = pf.is_preview or unlocked %}
+                  <li class="explorer-item">
+                    <a href="{{ url_for('projects.view_file', slug=project.slug, file_id=pf.id) if can_open else url_for('projects.checkout', slug=project.slug) }}" class="explorer-item-left" style="flex:1;">
+                      <span>📄 {{ pf.original_filename }}</span>
+                      <span style="font-size:0.75rem; color:var(--text-muted);">({{ format_size(pf.file_size) }})</span>
+                    </a>
+                    <span class="explorer-status {{ 'status-open' if can_open else 'status-lock' }}">{{ 'View →' if can_open else '🔒 Purchase' }}</span>
+                  </li>
+                {% endfor %}
+              </ul>
+            {% endif %}
+          {% else %}
+            <p style="color:var(--text-secondary); font-size:0.9rem;">This folder is empty.</p>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+    <!-- Demo Video & YouTube -->
+    {% if preview_videos or youtube_embed %}
+      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:20px;">
+        {% for vid in preview_videos %}
+          <div class="panel-card">
+            <h3 style="margin-bottom:12px;">Demonstration Video: {{ vid.original_filename }}</h3>
+            <video controls style="width:100%; max-height:360px; border-radius:var(--radius-sm); background:#000;" src="{{ url_for('projects.stream_file', slug=project.slug, file_id=vid.id) }}"></video>
+          </div>
+        {% endfor %}
+        {% if youtube_embed %}
+          <div class="panel-card">
+            <h3 style="margin-bottom:12px;">YouTube Tutorial</h3>
+            <div style="position:relative; aspect-ratio:16/9;">
+              <iframe src="{{ youtube_embed }}" title="YouTube tutorial" style="width:100%; height:100%; border:none; border-radius:var(--radius-sm);" allowfullscreen></iframe>
+            </div>
+          </div>
+        {% endif %}
+      </div>
+    {% endif %}
+
+    <!-- Full Details & Components -->
+    <div style="display:grid; grid-template-columns:1.35fr 0.85fr; gap:24px; align-items:start;">
+      <div class="panel-card" style="display:flex; flex-direction:column; gap:16px;">
+        {% if project.description %}
+          <div><h3 style="margin-bottom:6px;">Project Description</h3><p style="color:var(--text-secondary); white-space:pre-line;">{{ project.description }}</p></div>
+        {% endif %}
+        {% if project.objective %}
+          <div><h3 style="margin-bottom:6px;">Objective</h3><p style="color:var(--text-secondary); white-space:pre-line;">{{ project.objective }}</p></div>
+        {% endif %}
+        {% if project.working_principle %}
+          <div><h3 style="margin-bottom:6px;">Working Principle</h3><p style="color:var(--text-secondary); white-space:pre-line;">{{ project.working_principle }}</p></div>
+        {% endif %}
+      </div>
+      <div class="panel-card" style="display:flex; flex-direction:column; gap:12px;">
+        <h3>Components List</h3>
+        {% if components %}
+          <ul style="padding-left:18px; color:var(--text-secondary); display:flex; flex-direction:column; gap:6px;">
+            {% for comp in components %}<li>{{ comp }}</li>{% endfor %}
+          </ul>
+        {% else %}
+          <p style="color:var(--text-muted); font-size:0.88rem;">No components list provided yet.</p>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}

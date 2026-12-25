@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}About — {{ site_name }}{% endblock %}
+
+{% block content %}
+<section class="page-hero">
+  <div class="container">
+    <h1>About <span class="gradient-text">{{ site_name }}</span></h1>
+    <p>{{ site_tagline }} — A structured electronics project marketplace built for real engineering learning.</p>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container" style="max-width:860px; display:flex; flex-direction:column; gap:20px;">
+    <div class="panel-card">
+      <h2 style="margin-bottom:10px;">Our Mission</h2>
+      <p style="color:var(--text-secondary);">Electrofuse organizes complete electronics projects—demonstration videos, schematics, PCB designs, source code, simulation files, component lists, and PDF reports—inside an intuitive Windows Explorer-style folder library. Students, hobbyists, and engineers can inspect public previews before committing to any purchase.</p>
+    </div>
+    <div class="panel-card">
+      <h2 style="margin-bottom:10px;">Built With Security First</h2>
+      <p style="color:var(--text-secondary);">Protected engineering files and uploaded UPI payment screenshots are stored strictly outside public web directories. Every purchase is manually verified by the administrator before unlocking access, and authentication relies on Argon2id password hashing, CSRF protection, hardened HTTP headers, and strict path validation.</p>
+    </div>
+  </div>
+</section>
+{% endblock %}
+

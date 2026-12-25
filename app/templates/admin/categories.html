@@ -1,0 +1,58 @@
+{% extends "admin/base_admin.html" %}
+{% block title %}Categories — Admin{% endblock %}
+{% block page_heading %}Category Management{% endblock %}
+
+{% block content %}
+<div class="admin-card">
+  <h2 style="margin-bottom:14px;">Add Category</h2>
+  <form method="post" class="form-grid-2" style="align-items:end;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="create">
+    <div class="form-group">
+      <label class="form-label" for="catName">Category Name</label>
+      <input class="form-control" id="catName" name="name" type="text" required maxlength="120" placeholder="e.g., Power Electronics">
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="catIcon">Icon Style</label>
+      <select class="form-control" id="catIcon" name="icon_name">
+        <option value="chip">Chip</option><option value="cpu">CPU</option><option value="wifi">Wi-Fi</option>
+        <option value="bot">Robotics</option><option value="cloud">Cloud / IoT</option><option value="grid">VLSI Grid</option>
+        <option value="circuit">PCB Circuit</option><option value="radio">RF / Comms</option><option value="spark">AI Spark</option>
+        <option value="layers">Embedded Layers</option>
+      </select>
+    </div>
+    <div class="form-group" style="grid-column:1 / -1;">
+      <label class="form-label" for="catDesc">Description</label>
+      <input class="form-control" id="catDesc" name="description" type="text" maxlength="300">
+    </div>
+    <div><button type="submit" class="btn btn-primary">+ Create Category</button></div>
+  </form>
+</div>
+
+<div class="admin-card">
+  <h2 style="margin-bottom:14px;">All Categories</h2>
+  <div class="admin-table-wrap">
+    <table class="admin-table">
+      <thead><tr><th>Name</th><th>Slug</th><th>Projects</th><th>Action</th></tr></thead>
+      <tbody>
+        {% for cat in categories %}
+          <tr>
+            <td><strong>{{ cat.name }}</strong><div style="font-size:0.78rem; color:var(--text-muted);">{{ cat.description }}</div></td>
+            <td><code>{{ cat.slug }}</code></td>
+            <td>{{ counts.get(cat.id, 0) }}</td>
+            <td>
+              <form method="post" data-confirm="Delete category '{{ cat.name }}'?">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="action" value="delete">
+                <input type="hidden" name="category_id" value="{{ cat.id }}">
+                <button type="submit" class="btn btn-danger btn-sm" {% if counts.get(cat.id, 0) > 0 %}disabled{% endif %}>Delete</button>
+              </form>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+

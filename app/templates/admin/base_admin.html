@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}Admin Portal — {{ site_name }}{% endblock %}</title>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='images/favicon.svg') }}">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/variables.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/base.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css') }}">
+  {% block extra_css %}{% endblock %}
+</head>
+<body>
+  <div class="admin-shell">
+    <aside class="admin-sidebar">
+      <div class="admin-brand">
+        {% include 'components/_logo.html' %}
+        <div style="margin-top:8px;">
+          <span class="badge badge-purple">Admin Portal</span>
+        </div>
+      </div>
+
+      <ul class="admin-nav">
+        <li><a class="{% if request.endpoint == 'admin.dashboard' %}active{% endif %}" href="{{ url_for('admin.dashboard') }}">📊 Dashboard</a></li>
+        <li><a class="{% if request.endpoint == 'admin.upload_project' %}active{% endif %}" href="{{ url_for('admin.upload_project') }}">⬆️ Upload Project</a></li>
+        <li><a class="{% if request.endpoint in ['admin.projects', 'admin.project_create', 'admin.project_edit'] %}active{% endif %}" href="{{ url_for('admin.projects') }}">📦 Project Management</a></li>
+        <li><a class="{% if request.endpoint in ['admin.file_manager', 'admin.file_preview'] %}active{% endif %}" href="{{ url_for('admin.file_manager') }}">🗂️ File Manager</a></li>
+        <li><a class="{% if request.endpoint == 'admin.categories' %}active{% endif %}" href="{{ url_for('admin.categories') }}">🏷️ Category Management</a></li>
+        <li><a class="{% if request.endpoint == 'admin.payments' %}active{% endif %}" href="{{ url_for('admin.payments') }}">💳 Payment Verification</a></li>
+        <li><a class="{% if request.endpoint == 'admin.users' %}active{% endif %}" href="{{ url_for('admin.users') }}">👥 User Management</a></li>
+        <li><a class="{% if request.endpoint == 'admin.pricing' %}active{% endif %}" href="{{ url_for('admin.pricing') }}">₹ Pricing Management</a></li>
+        <li><a class="{% if request.endpoint == 'admin.qr_settings' %}active{% endif %}" href="{{ url_for('admin.qr_settings') }}">🔳 QR Code Settings</a></li>
+        <li><a class="{% if request.endpoint == 'admin.settings' %}active{% endif %}" href="{{ url_for('admin.settings') }}">⚙️ Website Settings</a></li>
+        <li><a class="{% if request.endpoint == 'admin.audit_logs' %}active{% endif %}" href="{{ url_for('admin.audit_logs') }}">🛡️ Audit Logs</a></li>
+        <li><a class="{% if request.endpoint == 'admin.security_2fa' %}active{% endif %}" href="{{ url_for('admin.security_2fa') }}">🔐 2FA Security</a></li>
+      </ul>
+
+      <div style="display:flex; flex-direction:column; gap:8px; padding-top:12px; border-top:1px solid var(--border-subtle);">
+        <a href="{{ url_for('main.index') }}" class="btn btn-secondary btn-sm">↗ View Live Site</a>
+        <form method="post" action="{{ url_for('admin.logout') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="btn btn-danger btn-sm" style="width:100%;">Logout</button>
+        </form>
+      </div>
+    </aside>
+
+    <div class="admin-main">
+      <header class="admin-topbar">
+        <h1>{% block page_heading %}Dashboard{% endblock %}</h1>
+        <div class="inline-actions">
+          {% if current_admin %}
+            <span class="badge badge-blue">{{ current_admin.username }}</span>
+            {% if current_admin.two_factor_enabled %}
+              <span class="badge badge-free">2FA Active</span>
+            {% else %}
+              <a href="{{ url_for('admin.security_2fa') }}" class="badge badge-paid">Enable 2FA</a>
+            {% endif %}
+          {% endif %}
+        </div>
+      </header>
+
+      <main class="admin-content">
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+  </div>
+
+  <div id="toastContainer" class="toast-container" aria-live="polite">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        {% for category, message in messages %}
+          <div class="toast toast-{{ category if category in ['success','error','warning','info'] else 'info' }}" data-autohide="true" role="status">
+            <span>{{ message }}</span>
+            <button type="button" class="toast-close" aria-label="Dismiss notification">×</button>
+          </div>
+        {% endfor %}
+      {% endif %}
+    {% endwith %}
+  </div>
+
+  <script src="{{ url_for('static', filename='js/main.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/admin.js') }}" defer></script>
+  {% block extra_js %}{% endblock %}
+</body>
+</html>
+

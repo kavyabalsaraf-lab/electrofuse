@@ -1,0 +1,159 @@
+{% extends "admin/base_admin.html" %}
+{% block title %}Upload Project — Admin{% endblock %}
+{% block page_heading %}Upload New Project (All-in-One){% endblock %}
+
+{% block content %}
+<div class="admin-card">
+  <div class="admin-card-header">
+    <div>
+      <h2>Create & Upload Project Resources</h2>
+      <p style="color:var(--text-secondary); font-size:0.9rem;">Fill in project details and attach your video, sample images, source code, circuit diagrams, PCB designs, simulation files, and report in one step. Every file is stored privately inside <code>private_storage/projects/</code>.</p>
+    </div>
+    <a href="{{ url_for('admin.file_manager') }}" class="btn btn-secondary btn-sm">Open File Manager</a>
+  </div>
+
+  <form method="post" enctype="multipart/form-data" style="display:flex; flex-direction:column; gap:22px;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+    <!-- Section 1: Project Metadata -->
+    <div class="panel-card" style="padding:20px; display:flex; flex-direction:column; gap:16px;">
+      <h3>1. Project Details</h3>
+      <div class="form-grid-2">
+        <div class="form-group">
+          <label class="form-label" for="title">Project Title *</label>
+          <input class="form-control" id="title" name="title" type="text" required maxlength="180" placeholder="e.g., ESP32 Smart Home Automation">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="category_id">Category *</label>
+          <select class="form-control" id="category_id" name="category_id" required>
+            {% for cat in categories %}
+              <option value="{{ cat.id }}">{{ cat.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div class="form-grid-2">
+        <div class="form-group">
+          <label class="form-label" for="price">Price in INR (₹) — set 0 for Free</label>
+          <input class="form-control" id="price" name="price" type="number" min="0" step="0.01" required value="0.00">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="thumbnail">Project Card Thumbnail (PNG / JPG / WEBP)</label>
+          <input class="form-control" id="thumbnail" name="thumbnail" type="file" accept=".png,.jpg,.jpeg,.webp">
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="short_description">Short Summary (shown on homepage & explore cards)</label>
+        <input class="form-control" id="short_description" name="short_description" type="text" maxlength="320" placeholder="Brief 1-sentence summary of what the project builds.">
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="description">Full Project Description</label>
+        <textarea class="form-control" id="description" name="description" rows="4" placeholder="Detailed overview, features, and instructions..."></textarea>
+      </div>
+
+      <div class="form-grid-2">
+        <div class="form-group">
+          <label class="form-label" for="objective">Objective</label>
+          <textarea class="form-control" id="objective" name="objective" rows="2"></textarea>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="working_principle">Working Principle</label>
+          <textarea class="form-control" id="working_principle" name="working_principle" rows="2"></textarea>
+        </div>
+      </div>
+
+      <div class="form-grid-2">
+        <div class="form-group">
+          <label class="form-label" for="microcontroller">Microcontroller / Board</label>
+          <input class="form-control" id="microcontroller" name="microcontroller" type="text" placeholder="ESP32, Arduino Uno, STM32...">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="technology">Technology / Protocol</label>
+          <input class="form-control" id="technology" name="technology" type="text" placeholder="Wi-Fi, MQTT, BLE, TinyML...">
+        </div>
+      </div>
+
+      <div class="form-grid-2">
+        <div class="form-group">
+          <label class="form-label" for="components_list">Components List (one per line)</label>
+          <textarea class="form-control" id="components_list" name="components_list" rows="3" placeholder="ESP32 DevKit&#10;DHT22 Sensor&#10;Relay Module"></textarea>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:12px;">
+          <div class="form-group">
+            <label class="form-label" for="keywords">Search Keywords (comma-separated)</label>
+            <input class="form-control" id="keywords" name="keywords" type="text" placeholder="smart home, iot, automation">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="youtube_url">YouTube Tutorial URL</label>
+            <input class="form-control" id="youtube_url" name="youtube_url" type="url" placeholder="https://www.youtube.com/watch?v=...">
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Section 2: Public Preview Resources -->
+    <div class="panel-card" style="padding:20px; display:flex; flex-direction:column; gap:16px; border-color:rgba(34,197,94,0.35);">
+      <div class="inline-actions" style="justify-content:space-between;">
+        <h3>2. Public Preview Files</h3>
+        <span class="badge badge-free">Visible Before Purchase</span>
+      </div>
+      <div class="form-grid-2">
+        <div class="form-group">
+          <label class="form-label" for="demo_videos">🎬 Demonstration Video (.mp4, .webm — max 500 MB)</label>
+          <input class="form-control" id="demo_videos" name="demo_videos" type="file" multiple accept=".mp4,.webm">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="sample_images">🖼️ Sample Images / Screenshots (.png, .jpg, .webp — max 15 MB)</label>
+          <input class="form-control" id="sample_images" name="sample_images" type="file" multiple accept=".png,.jpg,.jpeg,.webp">
+        </div>
+      </div>
+    </div>
+
+    <!-- Section 3: Protected / Paid Resources -->
+    <div class="panel-card" style="padding:20px; display:flex; flex-direction:column; gap:16px; border-color:rgba(245,158,11,0.35);">
+      <div class="inline-actions" style="justify-content:space-between;">
+        <h3>3. Protected Project Files</h3>
+        <span class="badge badge-paid">🔒 Locked Until Purchase Approved</span>
+      </div>
+      <div class="form-grid-2">
+        <div class="form-group">
+          <label class="form-label" for="source_code">💻 Source Code (.ino, .c, .cpp, .h, .py, .js, .html, .css, .v — max 25 MB)</label>
+          <input class="form-control" id="source_code" name="source_code" type="file" multiple accept=".ino,.c,.cpp,.cc,.h,.hpp,.py,.js,.ts,.html,.css,.json,.v,.vh,.vhd,.sv,.zip">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="simulation_files">📊 Simulation Files (.zip, .7z, .rar, .pdsprj, .dsn, .sim, .asc — max 500 MB)</label>
+          <input class="form-control" id="simulation_files" name="simulation_files" type="file" multiple accept=".zip,.7z,.rar,.pdsprj,.dsn,.sim,.asc,.cir,.slx,.mdl">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="circuit_diagrams">⚡ Circuit Diagrams (.pdf, .png, .jpg, .kicad_sch, .sch)</label>
+          <input class="form-control" id="circuit_diagrams" name="circuit_diagrams" type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.webp,.kicad_sch,.sch,.zip">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="pcb_designs">🛠️ PCB Design Files (.kicad_pcb, .kicad_pro, .gbr, .drl, .zip)</label>
+          <input class="form-control" id="pcb_designs" name="pcb_designs" type="file" multiple accept=".kicad_pcb,.kicad_pro,.kicad_mod,.pcb,.brd,.gbr,.drl,.step,.stl,.zip">
+        </div>
+        <div class="form-group" style="grid-column:1 / -1;">
+          <label class="form-label" for="project_reports">📄 Project Report & Docs (.pdf, .docx, .txt, .md — max 50 MB)</label>
+          <input class="form-control" id="project_reports" name="project_reports" type="file" multiple accept=".pdf,.docx,.doc,.txt,.md,.csv,.xlsx">
+        </div>
+      </div>
+    </div>
+
+    <!-- Section 4: Visibility & Submit -->
+    <div class="inline-actions" style="justify-content:space-between; flex-wrap:wrap; gap:16px;">
+      <div class="inline-actions" style="gap:20px;">
+        <label class="checkbox-label"><input type="checkbox" name="is_published" checked> Publish immediately on website</label>
+        <label class="checkbox-label"><input type="checkbox" name="is_featured"> Feature on homepage</label>
+      </div>
+      <div class="inline-actions">
+        <a href="{{ url_for('admin.projects') }}" class="btn btn-secondary">Cancel</a>
+        <button type="submit" class="btn btn-primary btn-lg">⬆️ Upload Project</button>
+      </div>
+    </div>
+  </form>
+</div>
+{% endblock %}
+

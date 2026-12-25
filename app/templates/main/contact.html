@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Contact Support — {{ site_name }}{% endblock %}
+
+{% block content %}
+<section class="page-hero">
+  <div class="container">
+    <h1>Contact <span class="gradient-text">Support</span></h1>
+    <p>Questions about a project folder, payment verification, or technical access? Send a message below.</p>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container" style="display:grid; grid-template-columns:1.35fr 0.9fr; gap:28px; align-items:start;">
+    <div class="panel-card">
+      <h2 style="margin-bottom:16px;">Send a Message</h2>
+      <form method="post" action="{{ url_for('main.contact') }}" style="display:flex; flex-direction:column; gap:14px;">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="form-group">
+          <label class="form-label" for="name">Full Name</label>
+          <input class="form-control" id="name" name="name" type="text" required maxlength="120" value="{{ form_data.get('name', '') }}">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="email">Email Address</label>
+          <input class="form-control" id="email" name="email" type="email" required maxlength="255" value="{{ form_data.get('email', '') }}">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="subject">Subject</label>
+          <input class="form-control" id="subject" name="subject" type="text" required maxlength="200" value="{{ form_data.get('subject', '') }}">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="message">Message</label>
+          <textarea class="form-control" id="message" name="message" rows="5" required maxlength="3000">{{ form_data.get('message', '') }}</textarea>
+        </div>
+        <button type="submit" class="btn btn-primary" style="align-self:flex-start;">Submit Inquiry</button>
+      </form>
+    </div>
+
+    <div class="panel-card" style="display:flex; flex-direction:column; gap:14px;">
+      <h3>Support Channels</h3>
+      <p style="color:var(--text-secondary); font-size:0.92rem;">Configure your email and WhatsApp number in the <code>.env</code> file to display them here automatically.</p>
+      {% if support_email %}
+        <div class="badge badge-blue">Email: {{ support_email }}</div>
+      {% else %}
+        <div style="font-size:0.86rem; color:var(--text-muted);">Support email: not yet configured</div>
+      {% endif %}
+      {% if support_whatsapp %}
+        <div class="badge badge-free">WhatsApp: {{ support_whatsapp }}</div>
+      {% else %}
+        <div style="font-size:0.86rem; color:var(--text-muted);">WhatsApp support: not yet configured</div>
+      {% endif %}
+      <hr style="border:none; border-top:1px solid var(--border-subtle); margin:6px 0;">
+      <p style="color:var(--text-secondary); font-size:0.88rem;">For UPI payment help, include the project title and your registered account email so the administrator can check your request quickly.</p>
+    </div>
+  </div>
+</section>
+{% endblock %}
+

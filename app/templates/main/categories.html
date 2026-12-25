@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% from "components/_icons.html" import render_category_icon %}
+{% block title %}Project Categories — {{ site_name }}{% endblock %}
+{% block extra_css %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/home.css') }}">
+{% endblock %}
+
+{% block content %}
+<section class="page-hero">
+  <div class="container">
+    <h1>Project <span class="gradient-text">Categories</span></h1>
+    <p>Choose an electronics discipline to browse matching project folders and technical resources.</p>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container">
+    <div class="categories-grid">
+      {% for cat in categories %}
+        <a class="category-card" href="{{ url_for('main.explore', category=cat.slug) }}">
+          <div class="category-icon" aria-hidden="true">{{ render_category_icon(cat.icon_name) }}</div>
+          <h3>{{ cat.name }}</h3>
+          <p>{{ cat.description }}</p>
+          <span class="category-count">{{ category_counts.get(cat.id, 0) }} projects →</span>
+        </a>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+{% endblock %}
+

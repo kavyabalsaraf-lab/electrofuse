@@ -1,0 +1,41 @@
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+env/
+
+# Flask Instance & Database
+instance/*.db
+instance/*.db-journal
+instance/*.db-shm
+instance/*.db-wal
+instance/backups/*
+!instance/backups/.gitkeep
+
+# Private Uploads (NEVER commit user/paid files)
+private_storage/projects/*
+private_storage/payment_screenshots/*
+private_storage/qr/*
+!private_storage/**/.gitkeep
+
+# Public uploaded thumbnails
+app/static/uploads/*
+!app/static/uploads/.gitkeep
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+

@@ -1,0 +1,68 @@
+{% extends "admin/base_admin.html" %}
+{% block title %}Projects — Admin{% endblock %}
+{% block page_heading %}Project Management{% endblock %}
+
+{% block content %}
+<div class="admin-card">
+  <div class="admin-card-header">
+    <form method="get" class="inline-actions">
+      <input class="form-control" type="search" name="q" value="{{ search }}" placeholder="Search projects..." style="width:240px;">
+      <button type="submit" class="btn btn-secondary btn-sm">Search</button>
+    </form>
+    <a href="{{ url_for('admin.project_create') }}" class="btn btn-primary">+ Create New Project</a>
+  </div>
+
+  {% if projects %}
+    <div class="admin-table-wrap">
+      <table class="admin-table">
+        <thead>
+          <tr>
+            <th>Project</th>
+            <th>Category</th>
+            <th>Price (INR)</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for p in projects %}
+            <tr>
+              <td>
+                <strong>{{ p.title }}</strong>
+                {% if p.is_featured %}<span class="badge badge-purple" style="margin-left:6px;">Featured</span>{% endif %}
+                <div style="font-size:0.78rem; color:var(--text-muted);">{{ p.microcontroller or p.technology or p.slug }}</div>
+              </td>
+              <td>{{ p.category.name }}</td>
+              <td>{% if p.is_free %}<span class="badge badge-free">Free (₹0)</span>{% else %}₹{{ "%.2f"|format(p.price) }}{% endif %}</td>
+              <td>
+                {% if p.is_published %}<span class="badge badge-free">Published</span>{% else %}<span class="badge badge-paid">Draft</span>{% endif %}
+              </td>
+              <td>
+                <div class="inline-actions">
+                  <a href="{{ url_for('admin.file_manager', project_id=p.id) }}" class="btn btn-primary btn-sm">🗂️ Files</a>
+                  <a href="{{ url_for('admin.project_edit', project_id=p.id) }}" class="btn btn-secondary btn-sm">Edit</a>
+                  <form method="post" action="{{ url_for('admin.project_toggle_publish', project_id=p.id) }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-ghost btn-sm">{{ 'Unpublish' if p.is_published else 'Publish' }}</button>
+                  </form>
+                  <form method="post" action="{{ url_for('admin.project_delete', project_id=p.id) }}" data-confirm="Delete '{{ p.title }}' and ALL its private files permanently?">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty-state">
+      <h3>No projects created yet</h3>
+      <p>Create your first project to organize videos, source code, schematics, PCBs, and simulation files into folders.</p>
+      <a href="{{ url_for('admin.project_create') }}" class="btn btn-primary btn-sm">+ Create Project</a>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}
+

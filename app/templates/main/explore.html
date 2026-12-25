@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Explore Projects — {{ site_name }}{% endblock %}
+{% block extra_css %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/home.css') }}">
+{% endblock %}
+
+{% block content %}
+<section class="page-hero">
+  <div class="container">
+    <h1>Explore <span class="gradient-text">Electronics Projects</span></h1>
+    <p>Database-backed search and filtering across categories, microcontrollers, technologies, price types, and popularity.</p>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container">
+    <form class="filter-bar" method="get" action="{{ url_for('main.explore') }}">
+      <input class="form-control" type="search" name="q" value="{{ query_text }}" placeholder="Search name, keywords, MCU, components...">
+      <select class="form-control" name="category" aria-label="Filter by category">
+        <option value="">All Categories</option>
+        {% for cat in categories %}
+          <option value="{{ cat.slug }}" {% if selected_category and selected_category.id == cat.id %}selected{% endif %}>{{ cat.name }}</option>
+        {% endfor %}
+      </select>
+      <select class="form-control" name="price" aria-label="Filter by price">
+        <option value="">Free & Paid</option>
+        <option value="free" {% if price_type == 'free' %}selected{% endif %}>Free (₹0)</option>
+        <option value="paid" {% if price_type == 'paid' %}selected{% endif %}>Paid</option>
+      </select>
+      <select class="form-control" name="sort" aria-label="Sort projects">
+        <option value="latest" {% if sort_by == 'latest' %}selected{% endif %}>Latest</option>
+        <option value="oldest" {% if sort_by == 'oldest' %}selected{% endif %}>Oldest</option>
+        <option value="price_asc" {% if sort_by == 'price_asc' %}selected{% endif %}>Price: Low to High</option>
+        <option value="price_desc" {% if sort_by == 'price_desc' %}selected{% endif %}>Price: High to Low</option>
+        <option value="popular" {% if sort_by == 'popular' %}selected{% endif %}>Most Popular</option>
+      </select>
+      <button type="submit" class="btn btn-primary">Apply</button>
+    </form>
+
+    {% if projects %}
+      <div class="projects-grid">
+        {% for project in projects %}
+          {% include 'components/_project_card.html' %}
+        {% endfor %}
+      </div>
+      {% if pagination.pages > 1 %}
+        <div style="display:flex; justify-content:center; gap:10px; margin-top:36px;">
+          {% if pagination.has_prev %}
+            <a class="btn btn-secondary btn-sm" href="{{ url_for('main.explore', q=query_text, category=selected_category.slug if selected_category else '', price=price_type, sort=sort_by, page=pagination.prev_num) }}">← Previous</a>
+          {% endif %}
+          <span class="btn btn-ghost btn-sm" style="cursor:default;">Page {{ pagination.page }} of {{ pagination.pages }}</span>
+          {% if pagination.has_next %}
+            <a class="btn btn-secondary btn-sm" href="{{ url_for('main.explore', q=query_text, category=selected_category.slug if selected_category else '', price=price_type, sort=sort_by, page=pagination.next_num) }}">Next →</a>
+          {% endif %}
+        </div>
+      {% endif %}
+    {% else %}
+      <div class="empty-state">
+        <h3>No matching projects yet</h3>
+        <p>{% if query_text or selected_category or price_type %}Try clearing your search filters or exploring another category.{% else %}Your Electrofuse SQLite catalog is connected and ready. Projects added via the Admin Dashboard (Phase 4) will appear here with full folder browsing.{% endif %}</p>
+        <a href="{{ url_for('main.explore') }}" class="btn btn-secondary btn-sm">Reset Filters</a>
+      </div>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}
+

@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% block title %}Checkout: {{ project.title }} — {{ site_name }}{% endblock %}
+{% block extra_css %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/home.css') }}">
+{% endblock %}
+
+{% block content %}
+<section class="page-hero">
+  <div class="container">
+    <div class="inline-actions" style="display:flex; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+      <a class="btn btn-ghost btn-sm" href="{{ url_for('projects.project_detail', slug=project.slug) }}">← Preview Folder</a>
+      <span class="badge badge-blue">{{ project.category.name }}</span>
+    </div>
+    <h1>{% if project.is_free %}Unlock Free Project{% else %}Complete Payment{% endif %}</h1>
+    <p>{{ project.title }}</p>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container" style="display:grid; grid-template-columns:1fr 1.15fr; gap:28px; align-items:start;">
+    <!-- Order Summary Card -->
+    <div class="panel-card" style="display:flex; flex-direction:column; gap:16px;">
+      <div class="project-thumb" style="border-radius:var(--radius-sm);">
+        {% if project.thumbnail %}
+          <img src="{{ url_for('static', filename='uploads/' ~ project.thumbnail) }}" alt="{{ project.title }}">
+        {% else %}
+          <svg width="54" height="54" viewBox="0 0 24 24" fill="none" stroke="#168BFF" stroke-opacity="0.55" stroke-width="1.4" aria-hidden="true">
+            <rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9" y="9" width="6" height="6"/>
+            <path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/>
+          </svg>
+        {% endif %}
+      </div>
+
+      <h2>{{ project.title }}</h2>
+      {% if project.short_description %}
+        <p style="color:var(--text-secondary); font-size:0.92rem;">{{ project.short_description }}</p>
+      {% endif %}
+
+      <div style="display:flex; justify-content:space-between; align-items:center; padding-top:14px; border-top:1px solid var(--border-subtle);">
+        <span style="color:var(--text-secondary);">Total Payable (INR)</span>
+        <strong style="font-family:var(--font-display); font-size:1.8rem;" class="gradient-text">
+          {% if project.is_free %}₹0 (Free){% else %}₹{{ "%.2f"|format(project.price) }}{% endif %}
+        </strong>
+      </div>
+
+      <p style="font-size:0.82rem; color:var(--text-muted);">
+        Unlocking gives you access to the full project folder (source code, schematics, PCB designs, simulation files, and PDF reports) inside your Electrofuse account.
+      </p>
+    </div>
+
+    <!-- Payment Action Card -->
+    <div class="panel-card" style="display:flex; flex-direction:column; gap:18px;">
+      {% if project.is_free %}
+        <h2>Instant Free Access</h2>
+        <p style="color:var(--text-secondary);">This project is priced at <strong>₹0</strong>. No QR payment is required—click below to record it in your library and unlock all resources immediately.</p>
+        <form method="post" action="{{ url_for('projects.checkout', slug=project.slug) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="btn btn-primary btn-lg" style="width:100%;">Unlock Free Project Now</button>
+        </form>
+
+      {% elif has_pending %}
+        <div class="badge badge-paid" style="align-self:flex-start;">Pending Verification</div>
+        <h2>Payment Proof Submitted</h2>
+        <p style="color:var(--text-secondary);">We received your UPI payment screenshot for <strong>₹{{ "%.2f"|format(latest_payment.amount) }}</strong> (Request #{{ latest_payment.id }}). The administrator will manually confirm receipt in the UPI/bank account and unlock your project folder.</p>
+        <div style="display:flex; flex-wrap:wrap; gap:10px;">
+          <a href="{{ url_for('projects.user_dashboard') }}" class="btn btn-primary">Go to My Dashboard</a>
+          <a href="{{ url_for('projects.project_detail', slug=project.slug) }}" class="btn btn-secondary">Back to Preview</a>
+        </div>
+
+      {% else %}
+        {% if latest_payment and latest_payment.status == 'rejected' %}
+          <div style="padding:14px; border-radius:var(--radius-sm); background:rgba(239,68,68,0.12); border:1px solid rgba(239,68,68,0.35); color:#FCA5A5; font-size:0.9rem;">
+            <strong>Previous payment was rejected.</strong>
+            {% if latest_payment.rejection_reason %}
+              <div style="margin-top:4px;">Reason: {{ latest_payment.rejection_reason }}</div>
+            {% endif %}
+            <div style="margin-top:4px;">You can submit a fresh payment screenshot below.</div>
+          </div>
+        {% endif %}
+
+        <h2>Scan & Pay via UPI</h2>
+        <p style="color:var(--text-secondary); font-size:0.92rem;">{{ upi_instructions }}</p>
+
+        {% if qr_ready %}
+          <div style="display:flex; flex-direction:column; align-items:center; gap:10px; padding:18px; border-radius:var(--radius-md); background:var(--bg-secondary); border:1px solid var(--border-subtle);">
+            <img src="{{ url_for('projects.checkout_upi_qr') }}" alt="Electrofuse Static UPI QR Code" style="width:240px; max-width:100%; background:#fff; padding:10px; border-radius:var(--radius-sm);">
+            <span style="font-size:0.86rem; color:var(--text-secondary);">Pay exact amount: <strong style="color:var(--text-primary);">₹{{ "%.2f"|format(project.price) }}</strong></span>
+          </div>
+
+          <form method="post" enctype="multipart/form-data" action="{{ url_for('projects.checkout', slug=project.slug) }}" style="display:flex; flex-direction:column; gap:14px;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="form-group">
+              <label class="form-label" for="paymentScreenshot">Upload Payment Screenshot (PNG, JPG, JPEG, WEBP — max 15 MB)</label>
+              <input class="form-control" id="paymentScreenshot" name="payment_screenshot" type="file" accept=".png,.jpg,.jpeg,.webp" required>
+            </div>
+            <button type="submit" class="btn btn-primary btn-lg" style="width:100%;">Submit Payment</button>
+            <p style="font-size:0.78rem; color:var(--text-muted); text-align:center;">
+              Your screenshot is stored privately and never unlocks automatically until the administrator verifies receipt. No UTR field required.
+            </p>
+          </form>
+        {% else %}
+          <div style="padding:16px; border-radius:var(--radius-sm); background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.35); color:#FCD34D; font-size:0.9rem;">
+            UPI QR code has not been uploaded by the administrator yet. Please check back soon or contact support.
+          </div>
+        {% endif %}
+      {% endif %}
+    </div>
+  </div>
+</section>
+{% endblock %}

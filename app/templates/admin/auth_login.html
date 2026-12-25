@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Admin Login — {{ site_name }}{% endblock %}
+{% block extra_css %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/auth.css') }}">
+{% endblock %}
+
+{% block content %}
+<section class="auth-section">
+  <div class="auth-card">
+    <div class="auth-header">
+      <span class="badge badge-purple" style="margin-bottom:10px;">Restricted Area</span>
+      <h1>Admin Portal</h1>
+      <p>Sign in with your dedicated administrator credentials. Provisioned via CLI only.</p>
+    </div>
+
+    <form class="auth-form" method="post" action="{{ url_for('admin.login') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="form-group">
+        <label class="form-label" for="adminUsername">Username</label>
+        <input class="form-control" id="adminUsername" name="username" type="text" required autocomplete="username" autofocus>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="adminPassword">Password</label>
+        <div class="password-wrap">
+          <input class="form-control" id="adminPassword" name="password" type="password" required autocomplete="current-password">
+          <button type="button" class="password-toggle" data-toggle-password="adminPassword" aria-pressed="false">Show</button>
+        </div>
+      </div>
+      <button type="submit" class="btn btn-primary" style="width:100%;">Sign In to Admin</button>
+    </form>
+
+    <p class="auth-footer">
+      <a class="auth-link" href="{{ url_for('main.index') }}">← Return to public site</a>
+    </p>
+  </div>
+</section>
+{% endblock %}
+
+{% block extra_js %}
+  <script src="{{ url_for('static', filename='js/auth.js') }}" defer></script>
+{% endblock %}
+

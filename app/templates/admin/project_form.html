@@ -1,0 +1,99 @@
+{% extends "admin/base_admin.html" %}
+{% block title %}{{ 'Edit Project' if project else 'Create Project' }} — Admin{% endblock %}
+{% block page_heading %}{{ 'Edit Project' if project else 'Create New Project' }}{% endblock %}
+
+{% block content %}
+<div class="admin-card">
+  <form method="post" enctype="multipart/form-data" style="display:flex; flex-direction:column; gap:18px;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+    <div class="form-grid-2">
+      <div class="form-group">
+        <label class="form-label" for="title">Project Title *</label>
+        <input class="form-control" id="title" name="title" type="text" required maxlength="180" value="{{ project.title if project else '' }}">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="category_id">Category *</label>
+        <select class="form-control" id="category_id" name="category_id" required>
+          {% for cat in categories %}
+            <option value="{{ cat.id }}" {% if project and project.category_id == cat.id %}selected{% endif %}>{{ cat.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+
+    <div class="form-grid-2">
+      <div class="form-group">
+        <label class="form-label" for="price">Price in INR (₹) — set 0 for Free</label>
+        <input class="form-control" id="price" name="price" type="number" min="0" step="0.01" required value="{{ "%.2f"|format(project.price) if project else '0.00' }}">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="thumbnail">Public Thumbnail (PNG / JPG / WEBP)</label>
+        <input class="form-control" id="thumbnail" name="thumbnail" type="file" accept=".png,.jpg,.jpeg,.webp">
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label class="form-label" for="short_description">Short Summary (shown on project cards)</label>
+      <input class="form-control" id="short_description" name="short_description" type="text" maxlength="320" value="{{ project.short_description if project else '' }}">
+    </div>
+
+    <div class="form-group">
+      <label class="form-label" for="description">Full Project Description</label>
+      <textarea class="form-control" id="description" name="description" rows="4">{{ project.description if project else '' }}</textarea>
+    </div>
+
+    <div class="form-grid-2">
+      <div class="form-group">
+        <label class="form-label" for="objective">Project Objective</label>
+        <textarea class="form-control" id="objective" name="objective" rows="3">{{ project.objective if project else '' }}</textarea>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="working_principle">Working Principle</label>
+        <textarea class="form-control" id="working_principle" name="working_principle" rows="3">{{ project.working_principle if project else '' }}</textarea>
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label class="form-label" for="components_list">Components List (one per line)</label>
+      <textarea class="form-control" id="components_list" name="components_list" rows="4" placeholder="ESP32 DevKit v1&#10;DHT22 Temperature Sensor&#10;5V Relay Module">{{ project.components_list if project else '' }}</textarea>
+    </div>
+
+    <div class="form-grid-2">
+      <div class="form-group">
+        <label class="form-label" for="microcontroller">Microcontroller / Board</label>
+        <input class="form-control" id="microcontroller" name="microcontroller" type="text" placeholder="ESP32, Arduino Uno, STM32F4..." value="{{ project.microcontroller if project else '' }}">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="technology">Technology / Protocol</label>
+        <input class="form-control" id="technology" name="technology" type="text" placeholder="MQTT, Wi-Fi, BLE, TinyML..." value="{{ project.technology if project else '' }}">
+      </div>
+    </div>
+
+    <div class="form-grid-2">
+      <div class="form-group">
+        <label class="form-label" for="keywords">Search Keywords (comma-separated)</label>
+        <input class="form-control" id="keywords" name="keywords" type="text" value="{{ project.keywords if project else '' }}">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="youtube_url">YouTube Tutorial URL</label>
+        <input class="form-control" id="youtube_url" name="youtube_url" type="url" placeholder="https://www.youtube.com/watch?v=..." value="{{ project.youtube_url if project else '' }}">
+      </div>
+    </div>
+
+    <div class="inline-actions" style="gap:20px;">
+      <label class="checkbox-label"><input type="checkbox" name="is_published" {% if project and project.is_published %}checked{% endif %}> Publish on website</label>
+      <label class="checkbox-label"><input type="checkbox" name="is_featured" {% if project and project.is_featured %}checked{% endif %}> Feature on homepage</label>
+      {% if not project %}
+        <label class="checkbox-label"><input type="checkbox" name="create_default_folders" checked> Auto-create default folders (Video, Images, Code, Circuit, PCB, Simulation, Report)</label>
+      {% endif %}
+    </div>
+
+    <div class="inline-actions">
+      <button type="submit" class="btn btn-primary">{{ 'Save Changes' if project else 'Create Project & Open File Manager' }}</button>
+      <a href="{{ url_for('admin.projects') }}" class="btn btn-secondary">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}
+

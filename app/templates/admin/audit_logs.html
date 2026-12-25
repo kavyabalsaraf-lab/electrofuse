@@ -1,0 +1,37 @@
+{% extends "admin/base_admin.html" %}
+{% block title %}Audit Logs — Admin{% endblock %}
+{% block page_heading %}Administrator Audit Logs{% endblock %}
+
+{% block content %}
+<div class="admin-card">
+  <div class="admin-card-header">
+    <form method="get" class="inline-actions">
+      <input class="form-control" type="search" name="action" value="{{ action_filter }}" placeholder="Filter action (e.g., file_uploaded)..." style="width:260px;">
+      <button type="submit" class="btn btn-secondary btn-sm">Filter</button>
+    </form>
+  </div>
+
+  {% if logs %}
+    <div class="admin-table-wrap">
+      <table class="admin-table">
+        <thead><tr><th>Time (UTC)</th><th>Admin</th><th>Action</th><th>Entity</th><th>Details</th><th>IP</th></tr></thead>
+        <tbody>
+          {% for log in logs %}
+            <tr>
+              <td style="font-family:var(--font-mono); font-size:0.78rem;">{{ log.created_at.strftime('%Y-%m-%d %H:%M:%S') }}</td>
+              <td>{{ log.admin.username if log.admin else '—' }}</td>
+              <td><span class="badge badge-blue">{{ log.action }}</span></td>
+              <td>{{ log.entity_type }}{% if log.entity_id %} #{{ log.entity_id }}{% endif %}</td>
+              <td style="max-width:300px; color:var(--text-secondary); font-size:0.82rem;">{{ log.details }}</td>
+              <td style="font-family:var(--font-mono); font-size:0.76rem;">{{ log.ip_address or '—' }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p style="color:var(--text-secondary);">No audit events recorded yet.</p>
+  {% endif %}
+</div>
+{% endblock %}
+

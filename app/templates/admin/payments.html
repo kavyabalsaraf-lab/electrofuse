@@ -1,0 +1,61 @@
+{% extends "admin/base_admin.html" %}
+{% block title %}Payment Verification — Admin{% endblock %}
+{% block page_heading %}Manual UPI Payment Verification{% endblock %}
+
+{% block content %}
+<div class="admin-card">
+  <div class="admin-card-header">
+    <div class="inline-actions">
+      <a href="{{ url_for('admin.payments', status='pending') }}" class="btn btn-sm {{ 'btn-primary' if status_filter == 'pending' else 'btn-ghost' }}">Pending</a>
+      <a href="{{ url_for('admin.payments', status='approved') }}" class="btn btn-sm {{ 'btn-primary' if status_filter == 'approved' else 'btn-ghost' }}">Approved</a>
+      <a href="{{ url_for('admin.payments', status='rejected') }}" class="btn btn-sm {{ 'btn-primary' if status_filter == 'rejected' else 'btn-ghost' }}">Rejected</a>
+      <a href="{{ url_for('admin.payments', status='all') }}" class="btn btn-sm {{ 'btn-primary' if status_filter == 'all' else 'btn-ghost' }}">All</a>
+    </div>
+  </div>
+
+  {% if payments %}
+    <div class="admin-table-wrap">
+      <table class="admin-table">
+        <thead><tr><th>ID</th><th>User</th><th>Project</th><th>Amount</th><th>Proof</th><th>Status</th><th>Decision</th></tr></thead>
+        <tbody>
+          {% for pr in payments %}
+            <tr>
+              <td>#{{ pr.id }}</td>
+              <td><strong>{{ pr.user.name }}</strong><div style="font-size:0.78rem; color:var(--text-muted);">{{ pr.user.email }}</div></td>
+              <td>{{ pr.project.title }}</td>
+              <td>₹{{ "%.2f"|format(pr.amount) }}</td>
+              <td><a class="auth-link" target="_blank" href="{{ url_for('admin.payment_screenshot', req_id=pr.id) }}">View Screenshot ↗</a></td>
+              <td><span class="badge badge-{{ 'free' if pr.status == 'approved' else ('paid' if pr.status == 'pending' else 'error') }}">{{ pr.status }}</span></td>
+              <td>
+                {% if pr.status == 'pending' %}
+                  <div class="inline-actions">
+                    <form method="post" action="{{ url_for('admin.payment_review', req_id=pr.id) }}" data-confirm="Confirm you received ₹{{ '%.2f'|format(pr.amount) }} in your UPI/bank account before approving?">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                      <input type="hidden" name="action" value="approve">
+                      <button type="submit" class="btn btn-success btn-sm">Approve</button>
+                    </form>
+                    <form method="post" action="{{ url_for('admin.payment_review', req_id=pr.id) }}" class="inline-actions">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                      <input type="hidden" name="action" value="reject">
+                      <input class="form-control" name="rejection_reason" type="text" placeholder="Reason (optional)" style="width:150px; padding:5px 8px; font-size:0.78rem;">
+                      <button type="submit" class="btn btn-danger btn-sm">Reject</button>
+                    </form>
+                  </div>
+                {% else %}
+                  <span style="font-size:0.8rem; color:var(--text-muted);">{{ pr.rejection_reason or 'Reviewed' }}</span>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty-state">
+      <h3>No {{ status_filter if status_filter != 'all' else '' }} payment requests</h3>
+      <p>Submitted UPI payment screenshots from user checkout (Phase 5) will appear here for manual inspection before unlocking folders.</p>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}
+

@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Terms & Conditions — {{ site_name }}{% endblock %}
+
+{% block content %}
+<section class="page-hero">
+  <div class="container">
+    <h1>Terms & <span class="gradient-text">Conditions</span></h1>
+    <p>Usage guidelines for Electrofuse digital electronics projects and manual payment verification.</p>
+  </div>
+</section>
+<section class="section">
+  <div class="container" style="max-width:860px; display:flex; flex-direction:column; gap:18px;">
+    <div class="panel-card">
+      <h3 style="margin-bottom:8px;">Project Access & Verification</h3>
+      <p style="color:var(--text-secondary);">All paid project prices are displayed in INR (₹). Uploading a payment screenshot does not automatically unlock a project; access is granted after the administrator manually confirms receipt in the associated UPI/bank account.</p>
+    </div>
+    <div class="panel-card">
+      <h3 style="margin-bottom:8px;">Use of Engineering Resources</h3>
+      <p style="color:var(--text-secondary);">Unlocked resources are provided for personal learning and authorized project use. Redistributing paid project folders or sharing account access with third parties is not permitted.</p>
+    </div>
+  </div>
+</section>
+{% endblock %}
+
