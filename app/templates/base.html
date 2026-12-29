@@ -39,16 +39,7 @@
           </svg>
           <input type="search" name="q" placeholder="Search projects..." value="{{ request.args.get('q', '') }}" aria-label="Search electronics projects">
         </form>
-        {% if current_user.is_authenticated %}
-          <a href="{{ url_for('projects.user_dashboard') }}" class="btn btn-secondary btn-sm" title="My Projects & Dashboard">{{ current_user.name }}</a>
-          <form method="post" action="{{ url_for('auth.logout') }}" style="display:inline;">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <button type="submit" class="btn btn-ghost btn-sm">Logout</button>
-          </form>
-        {% else %}
-          <a href="{{ url_for('auth.login') }}" class="btn btn-ghost btn-sm">Login</a>
-          <a href="{{ url_for('auth.register') }}" class="btn btn-primary btn-sm">Register</a>
-        {% endif %}
+        <a href="{{ url_for('projects.user_dashboard') }}" class="btn btn-secondary btn-sm">My Orders</a>
       </div>
 
       <button id="mobileMenuBtn" class="mobile-menu-btn" type="button" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="mobileDrawer">
@@ -71,31 +62,10 @@
       <li><a class="nav-link" href="{{ url_for('main.contact') }}">Contact</a></li>
       <li><a class="nav-link" href="{{ url_for('main.faq') }}">FAQ</a></li>
     </ul>
-    <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:auto;">
-      {% if current_user.is_authenticated %}
-        <a href="{{ url_for('projects.user_dashboard') }}" class="btn btn-primary">My Projects</a>
-        <form method="post" action="{{ url_for('auth.logout') }}">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <button type="submit" class="btn btn-secondary" style="width:100%;">Logout</button>
-        </form>
-      {% else %}
-        <a href="{{ url_for('auth.login') }}" class="btn btn-secondary">Login</a>
-        <a href="{{ url_for('auth.register') }}" class="btn btn-primary">Register</a>
-      {% endif %}
+    <div style="margin-top:auto;">
+      <a href="{{ url_for('projects.user_dashboard') }}" class="btn btn-primary" style="width:100%;">My Orders</a>
     </div>
   </div>
-
-  {% if current_user.is_authenticated and not current_user.email_verified %}
-    <div style="background:rgba(245,158,11,0.12); border-bottom:1px solid rgba(245,158,11,0.3); padding:10px 0; font-size:0.88rem; color:#FCD34D;">
-      <div class="container" style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">
-        <span>Please verify your email address (<strong>{{ current_user.email }}</strong>). In local dev, the verification link is logged in the terminal.</span>
-        <form method="post" action="{{ url_for('auth.resend_verification') }}">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <button type="submit" class="btn btn-ghost btn-sm" style="border-color:rgba(245,158,11,0.45); color:#FCD34D;">Resend Link</button>
-        </form>
-      </div>
-    </div>
-  {% endif %}
 
   <main id="mainContent" class="main-content">
     {% block content %}{% endblock %}

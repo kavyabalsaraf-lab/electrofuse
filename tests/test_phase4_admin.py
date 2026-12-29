@@ -91,19 +91,9 @@ def test_admin_requires_separate_auth(app, client):
     assert resp.status_code == 302
     assert "/admin/login" in resp.headers["Location"]
 
-    # Normal customer login MUST NOT grant admin access
-    with app.app_context():
-        db.session.add(
-            User(
-                name="Regular",
-                email="user@example.com",
-                password_hash=hash_password("UserPass123"),
-                email_verified=True,
-            )
-        )
-        db.session.commit()
-
-    client.post("/auth/login", data={"email": "user@example.com", "password": "UserPass123"})
+    # Admin portal remains protected even after a guest unlocks a free project
+    with client.session_transaction() as sess:
+        sess["ef_unlocked_projects"] = [1]
     resp2 = client.get("/admin/dashboard")
     assert resp2.status_code == 302
     assert "/admin/login" in resp2.headers["Location"]

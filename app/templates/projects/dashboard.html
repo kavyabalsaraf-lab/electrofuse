@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}My Dashboard — {{ site_name }}{% endblock %}
+{% block title %}My Orders — {{ site_name }}{% endblock %}
 {% block extra_css %}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/home.css') }}">
 {% endblock %}
@@ -7,44 +7,40 @@
 {% block content %}
 <section class="page-hero">
   <div class="container">
-    <h1>Welcome, <span class="gradient-text">{{ current_user.name }}</span></h1>
-    <p>{{ current_user.email }} · Access unlocked projects, track payments, and manage account security.</p>
+    <h1>My <span class="gradient-text">Orders & Unlocked Projects</span></h1>
+    <p>No login required — projects unlocked and payment requests submitted from this browser appear here automatically.</p>
   </div>
 </section>
 
 <section class="section">
   <div class="container" style="display:flex; flex-direction:column; gap:28px;">
-    <!-- Overview KPIs -->
     <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:16px;">
-      <div class="panel-card"><div style="color:var(--text-secondary); font-size:0.82rem;">Total Purchased</div><div style="font-family:var(--font-display); font-size:1.9rem; font-weight:700;">{{ purchases|length }}</div></div>
-      <div class="panel-card"><div style="color:var(--text-secondary); font-size:0.82rem;">Approved & Unlocked</div><div style="font-family:var(--font-display); font-size:1.9rem; font-weight:700; color:var(--status-success);">{{ approved_purchases|length }}</div></div>
+      <div class="panel-card"><div style="color:var(--text-secondary); font-size:0.82rem;">Unlocked Projects</div><div style="font-family:var(--font-display); font-size:1.9rem; font-weight:700; color:var(--status-success);">{{ unlocked_projects|length }}</div></div>
       <div class="panel-card"><div style="color:var(--text-secondary); font-size:0.82rem;">Pending Payments</div><div style="font-family:var(--font-display); font-size:1.9rem; font-weight:700; color:var(--status-warning);">{{ pending_payments|length }}</div></div>
-      <div class="panel-card"><div style="color:var(--text-secondary); font-size:0.82rem;">Active Sessions</div><div style="font-family:var(--font-display); font-size:1.9rem; font-weight:700; color:var(--accent-blue);">{{ active_sessions|length }}</div></div>
+      <div class="panel-card"><div style="color:var(--text-secondary); font-size:0.82rem;">Total Submissions</div><div style="font-family:var(--font-display); font-size:1.9rem; font-weight:700; color:var(--accent-blue);">{{ all_payments|length }}</div></div>
     </div>
 
-    <!-- My Projects -->
     <div class="panel-card">
-      <h2 style="margin-bottom:16px;">My Unlocked Projects</h2>
-      {% if approved_purchases %}
+      <h2 style="margin-bottom:16px;">Unlocked Projects</h2>
+      {% if unlocked_projects %}
         <div class="projects-grid">
-          {% for pu in approved_purchases %}
+          {% for project in unlocked_projects %}
             <article class="project-card">
               <div class="project-body">
-                <h3 class="project-title">{{ pu.project.title }}</h3>
-                <p class="project-summary">Approved {{ pu.approved_at.strftime('%d %b %Y') if pu.approved_at else '' }} · ₹{{ "%.0f"|format(pu.amount) }}</p>
-                <a href="{{ url_for('projects.project_detail', slug=pu.project.slug) }}" class="btn btn-primary btn-sm">Open Project Folder →</a>
+                <h3 class="project-title">{{ project.title }}</h3>
+                <p class="project-summary">{{ project.category.name }} · {% if project.is_free %}Free{% else %}₹{{ "%.0f"|format(project.price) }}{% endif %}</p>
+                <a href="{{ url_for('projects.project_detail', slug=project.slug) }}" class="btn btn-primary btn-sm">Open Project Folder →</a>
               </div>
             </article>
           {% endfor %}
         </div>
       {% else %}
-        <p style="color:var(--text-secondary);">You don't have any unlocked projects yet. <a href="{{ url_for('main.explore') }}" style="color:#6DB8FF;">Explore projects →</a></p>
+        <p style="color:var(--text-secondary);">No unlocked projects on this browser yet. <a href="{{ url_for('main.explore') }}" style="color:#6DB8FF;">Explore projects →</a></p>
       {% endif %}
     </div>
 
-    <!-- Payment & Purchase History -->
     <div class="panel-card">
-      <h2 style="margin-bottom:16px;">Purchase & Payment History</h2>
+      <h2 style="margin-bottom:16px;">Payment Verification Status</h2>
       {% if all_payments %}
         <div style="overflow-x:auto;">
           <table style="width:100%; border-collapse:collapse; font-size:0.9rem;">
@@ -81,103 +77,7 @@
           </table>
         </div>
       {% else %}
-        <p style="color:var(--text-secondary);">No UPI payment submissions recorded yet.</p>
-      {% endif %}
-    </div>
-
-    <!-- Profile Settings & Password -->
-    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:22px;">
-      <div class="panel-card" style="display:flex; flex-direction:column; gap:14px;">
-        <h2>Profile Settings</h2>
-        <form method="post" action="{{ url_for('projects.update_profile') }}" style="display:flex; flex-direction:column; gap:12px;">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <div class="form-group">
-            <label class="form-label" for="profileName">Display Name</label>
-            <input class="form-control" id="profileName" name="name" type="text" required minlength="2" maxlength="120" value="{{ current_user.name }}">
-          </div>
-          <div class="form-group">
-            <label class="form-label">Registered Email</label>
-            <input class="form-control" type="email" value="{{ current_user.email }}" disabled style="opacity:0.7;">
-          </div>
-          <div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
-            <span class="badge {{ 'badge-free' if current_user.email_verified else 'badge-paid' }}">
-              {{ 'Email Verified' if current_user.email_verified else 'Unverified Email' }}
-            </span>
-            <button type="submit" class="btn btn-primary btn-sm">Save Name</button>
-          </div>
-        </form>
-      </div>
-
-      <div class="panel-card" style="display:flex; flex-direction:column; gap:14px;">
-        <h2>Change Password</h2>
-        <form method="post" action="{{ url_for('projects.change_password') }}" style="display:flex; flex-direction:column; gap:12px;">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          {% if current_user.password_hash %}
-            <div class="form-group">
-              <label class="form-label" for="curPw">Current Password</label>
-              <input class="form-control" id="curPw" name="current_password" type="password" required autocomplete="current-password">
-            </div>
-          {% else %}
-            <p style="font-size:0.84rem; color:var(--text-secondary);">You signed up with Google. Set a local password below if you'd like email login too.</p>
-          {% endif %}
-          <div class="form-group">
-            <label class="form-label" for="newPw">New Password</label>
-            <input class="form-control" id="newPw" name="new_password" type="password" required minlength="8" autocomplete="new-password">
-          </div>
-          <div class="form-group">
-            <label class="form-label" for="confPw">Confirm New Password</label>
-            <input class="form-control" id="confPw" name="confirm_password" type="password" required minlength="8" autocomplete="new-password">
-          </div>
-          <button type="submit" class="btn btn-secondary btn-sm" style="align-self:flex-start;">Update Password</button>
-        </form>
-      </div>
-    </div>
-
-    <!-- Account Security / Active Sessions -->
-    <div class="panel-card">
-      <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; margin-bottom:14px;">
-        <h2>Account Security & Active Sessions</h2>
-        <form method="post" action="{{ url_for('projects.revoke_other_sessions') }}">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <button type="submit" class="btn btn-ghost btn-sm">Sign Out Other Devices</button>
-        </form>
-      </div>
-
-      {% if active_sessions %}
-        <div style="overflow-x:auto;">
-          <table style="width:100%; border-collapse:collapse; font-size:0.86rem;">
-            <thead>
-              <tr style="border-bottom:1px solid var(--border-subtle); color:var(--text-secondary); text-align:left;">
-                <th style="padding:10px;">Device / Browser</th>
-                <th style="padding:10px;">IP Address</th>
-                <th style="padding:10px;">Started</th>
-                <th style="padding:10px;">Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {% for s in active_sessions %}
-                <tr style="border-bottom:1px solid var(--border-subtle);">
-                  <td style="padding:10px; max-width:340px; word-break:break-word;">
-                    {{ s.user_agent or 'Unknown device' }}
-                    {% if s.session_token_hash == current_token_hash %}
-                      <span class="badge badge-free" style="margin-left:6px;">This Device</span>
-                    {% endif %}
-                  </td>
-                  <td style="padding:10px; font-family:var(--font-mono); font-size:0.8rem;">{{ s.ip_address or '—' }}</td>
-                  <td style="padding:10px; color:var(--text-secondary);">{{ s.created_at.strftime('%d %b %Y %H:%M') }}</td>
-                  <td style="padding:10px;">
-                    <form method="post" action="{{ url_for('projects.revoke_session', session_id=s.id) }}">
-                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                      <button type="submit" class="btn btn-ghost btn-sm" style="color:#FCA5A5; border-color:rgba(239,68,68,0.35);">Revoke</button>
-                    </form>
-                  </td>
-                </tr>
-              {% endfor %}
-            </tbody>
-          </table>
-        </div>
-      {% else %}
-        <p style="color:var(--text-secondary);">No active sessions found.</p>
+        <p style="color:var(--text-secondary);">No UPI payment submissions recorded on this browser yet.</p>
       {% endif %}
     </div>
   </div>

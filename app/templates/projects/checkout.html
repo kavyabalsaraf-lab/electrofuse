@@ -90,12 +90,20 @@
           <form method="post" enctype="multipart/form-data" action="{{ url_for('projects.checkout', slug=project.slug) }}" style="display:flex; flex-direction:column; gap:14px;">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <div class="form-group">
-              <label class="form-label" for="paymentScreenshot">Upload Payment Screenshot (PNG, JPG, JPEG, WEBP — max 15 MB)</label>
+              <label class="form-label" for="buyerName">Your Name *</label>
+              <input class="form-control" id="buyerName" name="buyer_name" type="text" required minlength="2" maxlength="120" placeholder="Full name" value="{{ form_data.get('buyer_name', '') if form_data else '' }}">
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="buyerEmail">Your Email *</label>
+              <input class="form-control" id="buyerEmail" name="buyer_email" type="email" required maxlength="255" placeholder="you@example.com" value="{{ form_data.get('buyer_email', '') if form_data else '' }}">
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="paymentScreenshot">Upload Payment Screenshot (PNG, JPG, JPEG, WEBP — max 15 MB) *</label>
               <input class="form-control" id="paymentScreenshot" name="payment_screenshot" type="file" accept=".png,.jpg,.jpeg,.webp" required>
             </div>
             <button type="submit" class="btn btn-primary btn-lg" style="width:100%;">Submit Payment</button>
             <p style="font-size:0.78rem; color:var(--text-muted); text-align:center;">
-              Your screenshot is stored privately and never unlocks automatically until the administrator verifies receipt. No UTR field required.
+              No login required. Your screenshot is stored privately and unlocks automatically on this browser once the administrator approves it.
             </p>
           </form>
         {% else %}

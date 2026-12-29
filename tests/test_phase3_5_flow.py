@@ -1,4 +1,4 @@
-"""End-to-end tests for project click -> checkout -> UPI payment -> admin approval -> unlocked folder."""
+"""End-to-end tests for no-login project click -> guest UPI checkout -> admin approval -> unlocked folder."""
 
 from io import BytesIO
 from pathlib import Path
@@ -15,7 +15,6 @@ from app.models import (
     ProjectFolder,
     Purchase,
     SiteSetting,
-    User,
 )
 from app.utils.security import hash_password, safe_slug
 
@@ -73,7 +72,6 @@ def app(tmp_path: Path):
         db.session.add_all([pub_folder, lock_folder])
         db.session.flush()
 
-        # Write real files on disk inside tmp private_storage
         pdir = application.config["PRIVATE_PROJECTS_DIR"] / "esp32-projects" / str(paid_proj.id)
         pdir.mkdir(parents=True, exist_ok=True)
         (pdir / "sample.png").write_bytes(_png_bytes())
@@ -106,12 +104,10 @@ def app(tmp_path: Path):
             )
         )
 
-        # Static UPI QR saved in private storage
         (application.config["PRIVATE_QR_DIR"] / "qr.png").write_bytes(_png_bytes())
         db.session.add(SiteSetting(setting_key="upi_qr_filename", setting_value="qr.png"))
         db.session.add(SiteSetting(setting_key="upi_qr_enabled", setting_value="1"))
 
-        db.session.add(User(name="Buyer", email="buyer@example.com", password_hash=hash_password("BuyerPass123"), email_verified=True))
         db.session.add(AdminUser(username="admin1", password_hash=hash_password("AdminPass!123"), is_active=True))
         db.session.commit()
         yield application
@@ -124,20 +120,19 @@ def client(app):
     return app.test_client()
 
 
-def test_project_card_links_directly_to_checkout(client):
+def test_project_card_opens_checkout_directly_without_login(client):
     home = client.get("/")
     assert home.status_code == 200
     assert b"/projects/esp32-weather-node/checkout" in home.data
 
-    # Clicking checkout while logged out redirects to login with ?next= checkout URL
-    go = client.get("/projects/esp32-weather-node/checkout")
-    assert go.status_code == 302
-    assert "/auth/login" in go.headers["Location"]
-    assert "esp32-weather-node" in go.headers["Location"]
+    # Goes straight to payment page — NO login redirect!
+    checkout_page = client.get("/projects/esp32-weather-node/checkout")
+    assert checkout_page.status_code == 200
+    assert b"Scan &amp; Pay via UPI" in checkout_page.data or b"Scan & Pay via UPI" in checkout_page.data
+    assert client.get("/projects/checkout/upi-qr").status_code == 200
 
 
-def test_free_project_unlocks_immediately(app, client):
-    client.post("/auth/login", data={"email": "buyer@example.com", "password": "BuyerPass123"})
+def test_free_project_unlocks_immediately_without_login(client):
     page = client.get("/projects/arduino-led-blinker/checkout")
     assert page.status_code == 200
     assert b"Instant Free Access" in page.data
@@ -146,43 +141,41 @@ def test_free_project_unlocks_immediately(app, client):
     assert claim.status_code == 200
     assert b"Full Folder Unlocked" in claim.data
 
-    with app.app_context():
-        pu = Purchase.query.filter_by(status="approved").first()
-        assert pu is not None and pu.amount == 0
+    dash = client.get("/dashboard")
+    assert dash.status_code == 200
+    assert b"Arduino LED Blinker" in dash.data
 
 
-def test_paid_checkout_upi_screenshot_and_access_control(app, client):
+def test_guest_paid_checkout_upi_screenshot_and_admin_unlock(app, client):
     with app.app_context():
         pub_f = ProjectFile.query.filter_by(original_filename="sample.png").first()
         lock_f = ProjectFile.query.filter_by(original_filename="secret.ino").first()
         pub_id, lock_id = pub_f.id, lock_f.id
 
-    # Public preview works without login; locked file denied
+    # Public preview works; locked file denied before approval
     assert client.get(f"/projects/esp32-weather-node/file/{pub_id}/stream").status_code == 200
     assert client.get(f"/projects/esp32-weather-node/file/{lock_id}/stream").status_code == 403
-
-    # Log in via ?next= checkout redirect
-    client.post(
-        "/auth/login?next=/projects/esp32-weather-node/checkout",
-        data={"email": "buyer@example.com", "password": "BuyerPass123"},
-    )
-    checkout_page = client.get("/projects/esp32-weather-node/checkout")
-    assert checkout_page.status_code == 200
-    assert b"Scan &amp; Pay via UPI" in checkout_page.data or b"Scan & Pay via UPI" in checkout_page.data
-    assert client.get("/projects/checkout/upi-qr").status_code == 200
 
     # Invalid file rejected
     bad_up = client.post(
         "/projects/esp32-weather-node/checkout",
-        data={"payment_screenshot": (BytesIO(b"not an image"), "fake.exe")},
+        data={
+            "buyer_name": "Kavya Buyer",
+            "buyer_email": "buyer@example.com",
+            "payment_screenshot": (BytesIO(b"not an image"), "fake.exe"),
+        },
         content_type="multipart/form-data",
     )
     assert bad_up.status_code == 400
 
-    # Valid screenshot creates pending request & DOES NOT unlock file yet
+    # Valid screenshot creates pending request & keeps folder locked
     ok_up = client.post(
         "/projects/esp32-weather-node/checkout",
-        data={"payment_screenshot": (BytesIO(_png_bytes()), "paid.png")},
+        data={
+            "buyer_name": "Kavya Buyer",
+            "buyer_email": "buyer@example.com",
+            "payment_screenshot": (BytesIO(_png_bytes()), "paid.png"),
+        },
         content_type="multipart/form-data",
         follow_redirects=True,
     )
@@ -190,16 +183,17 @@ def test_paid_checkout_upi_screenshot_and_access_control(app, client):
     assert b"Pending Verification" in ok_up.data
     assert client.get(f"/projects/esp32-weather-node/file/{lock_id}/stream").status_code == 403
 
-    # Admin manually approves -> unlocks folder & protected file!
+    # Admin manually approves -> unlocks folder for this guest browser!
     client.post("/admin/login", data={"username": "admin1", "password": "AdminPass!123"})
     with app.app_context():
         pr_id = PaymentRequest.query.first().id
+        assert Purchase.query.first().status == "pending"
     assert client.post(f"/admin/payments/{pr_id}/review", data={"action": "approve"}).status_code == 302
 
-    # Buyer can now stream the protected code file & see it in /dashboard
     stream = client.get(f"/projects/esp32-weather-node/file/{lock_id}/stream")
     assert stream.status_code == 200
     assert b"paid" in stream.data
+
     dash = client.get("/dashboard")
     assert dash.status_code == 200
     assert b"ESP32 Weather Node" in dash.data

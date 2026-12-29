@@ -18,7 +18,7 @@ FAQS = [
     },
     {
         "q": "How do I pay for a project?",
-        "a": "Electrofuse uses INR pricing with a static UPI QR code. After signing in and clicking Buy Now, you scan the QR code, complete payment in your UPI app, and upload a screenshot of the transaction. No UTR entry is required.",
+        "a": "Electrofuse uses INR pricing with a static UPI QR code. Click any project to go straight to checkout, scan the QR code, complete payment in your UPI app, enter your name and email, and upload a screenshot. No login or UTR entry is required.",
     },
     {
         "q": "When will my purchased project folder unlock?",
@@ -26,7 +26,7 @@ FAQS = [
     },
     {
         "q": "Are there free projects available?",
-        "a": "Yes. Projects priced at ₹0 skip the QR checkout page entirely. Simply sign in and claim the project to record it in your library and unlock all its resources.",
+        "a": "Yes. Projects priced at ₹0 skip the QR checkout page entirely. Simply click Unlock Free Project to open all resources immediately—no account required.",
     },
     {
         "q": "Can I download a ZIP of everything directly?",

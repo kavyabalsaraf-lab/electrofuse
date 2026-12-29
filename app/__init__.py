@@ -71,25 +71,12 @@ def create_app(config_name: str = "development") -> Flask:
     migrate.init_app(app, db)
     csrf.init_app(app)
     login_manager.init_app(app)
-    login_manager.login_view = "auth.login"
-    login_manager.login_message = "Please sign in to continue."
-    login_manager.login_message_category = "info"
     limiter.init_app(app)
     oauth.init_app(app)
-
-    if app.config.get("GOOGLE_CLIENT_ID") and app.config.get("GOOGLE_CLIENT_SECRET"):
-        oauth.register(
-            name="google",
-            client_id=app.config["GOOGLE_CLIENT_ID"],
-            client_secret=app.config["GOOGLE_CLIENT_SECRET"],
-            server_metadata_url="https://accounts.google.com/.well-known/openid-configuration",
-            client_kwargs={"scope": "openid email profile"},
-        )
 
     # Import models so SQLAlchemy metadata is fully registered
     from app import models  # noqa: F401
     from app.models import Category, User
-    from app.services.auth_service import is_current_session_valid
 
     @login_manager.user_loader
     def load_user(user_id: str):
@@ -99,19 +86,10 @@ def create_app(config_name: str = "development") -> Flask:
         except (ValueError, TypeError):
             return None
 
-    @app.before_request
-    def enforce_active_session():
-        if current_user.is_authenticated and not is_current_session_valid(current_user):
-            logout_user()
-            session.pop("ef_session_token", None)
-            flash("Your session has expired or was signed out. Please sign in again.", "info")
-            return redirect(url_for("auth.login"))
-
-    # Register blueprints
-    from app.routes import admin_bp, auth_bp, main_bp, projects_bp
+    # Register blueprints (customer login/registration removed; Admin Portal remains protected)
+    from app.routes import admin_bp, main_bp, projects_bp
 
     app.register_blueprint(main_bp)
-    app.register_blueprint(auth_bp)
     app.register_blueprint(admin_bp)
     app.register_blueprint(projects_bp)
 

@@ -1,4 +1,4 @@
-"""Public project preview, Explorer folder viewer, UPI QR checkout, protected files, and user dashboard."""
+"""Public project preview, Explorer folder viewer, guest UPI QR checkout, protected files, and orders."""
 
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -16,19 +16,16 @@ from flask import (
     session,
     url_for,
 )
-from flask_login import current_user, login_required
-import re
 from app.extensions import db, limiter
-from app.models import PaymentRequest, Project, ProjectFile, ProjectFolder, Purchase, UserSession
+from app.models import PaymentRequest, Project, ProjectFile, ProjectFolder, Purchase, User
 from app.services.audit_service import get_setting
-from app.services.auth_service import hash_token
 from app.services.storage_service import (
     classify_extension,
     format_file_size,
     save_payment_screenshot,
 )
 from app.services.streaming_service import render_highlighted_code, stream_file_with_range
-from app.utils.security import hash_password, resolve_safe_path, verify_password
+from app.utils.security import resolve_safe_path
 
 projects_bp = Blueprint("projects", __name__)
 
@@ -44,17 +41,67 @@ def _get_published_project_or_404(slug: str) -> Project:
     return project
 
 
-def _user_purchase(user_id: int | None, project_id: int) -> Purchase | None:
-    if not user_id:
+def _guest_unlocked_ids() -> list[int]:
+    raw = session.get("ef_unlocked_projects", [])
+    return [int(x) for x in raw if str(x).isdigit()]
+
+
+def _mark_guest_unlocked(project_id: int) -> None:
+    ids = _guest_unlocked_ids()
+    if project_id not in ids:
+        ids.append(project_id)
+        session["ef_unlocked_projects"] = ids
+        session.permanent = True
+
+
+def _guest_payment_map() -> dict[str, int]:
+    raw = session.get("ef_payment_request_ids", {})
+    return raw if isinstance(raw, dict) else {}
+
+
+def _latest_guest_payment(project_id: int) -> PaymentRequest | None:
+    pr_id = _guest_payment_map().get(str(project_id))
+    if not pr_id:
         return None
-    return Purchase.query.filter_by(user_id=user_id, project_id=project_id).first()
+    return db.session.get(PaymentRequest, int(pr_id))
+
+
+def _record_guest_payment(project_id: int, payment_req_id: int) -> None:
+    pmap = dict(_guest_payment_map())
+    pmap[str(project_id)] = int(payment_req_id)
+    session["ef_payment_request_ids"] = pmap
+    session.permanent = True
 
 
 def _has_approved_access(project: Project) -> bool:
-    if not current_user.is_authenticated:
-        return False
-    purchase = _user_purchase(current_user.id, project.id)
-    return bool(purchase and purchase.status == "approved")
+    if project.id in _guest_unlocked_ids():
+        return True
+    pr = _latest_guest_payment(project.id)
+    if pr and pr.status == "approved":
+        _mark_guest_unlocked(project.id)
+        return True
+    return False
+
+
+def _get_or_create_guest_buyer(name: str, email: str) -> User:
+    normalized = email.strip().lower()
+    existing = User.query.filter_by(email=normalized).first()
+    if existing:
+        if name and existing.name != name:
+            existing.name = name[:120]
+            db.session.commit()
+        return existing
+
+    buyer = User(
+        name=(name or normalized.split("@")[0])[:120],
+        email=normalized,
+        password_hash=None,
+        email_verified=False,
+        is_active=True,
+    )
+    db.session.add(buyer)
+    db.session.flush()
+    return buyer
 
 
 def _extract_youtube_embed_url(url: str) -> str | None:
@@ -92,7 +139,6 @@ def project_detail(slug: str):
     """Public project preview + Windows Explorer-style folder viewer."""
     project = _get_published_project_or_404(slug)
 
-    # Increment view count lightly
     project.view_count = (project.view_count or 0) + 1
     db.session.commit()
 
@@ -135,19 +181,14 @@ def project_detail(slug: str):
     )
 
     unlocked = _has_approved_access(project)
-    purchase = _user_purchase(current_user.id if current_user.is_authenticated else None, project.id)
-    latest_payment = (
-        PaymentRequest.query.filter_by(user_id=current_user.id, project_id=project.id)
-        .order_by(PaymentRequest.created_at.desc())
-        .first()
-        if current_user.is_authenticated
-        else None
-    )
+    latest_payment = _latest_guest_payment(project.id)
 
     components = [line.strip() for line in (project.components_list or "").splitlines() if line.strip()]
-    preview_videos = ProjectFile.query.filter_by(
-        project_id=project.id, is_preview=True, is_active=True
-    ).filter(ProjectFile.file_extension.in_(["mp4", "webm"])).all()
+    preview_videos = (
+        ProjectFile.query.filter_by(project_id=project.id, is_preview=True, is_active=True)
+        .filter(ProjectFile.file_extension.in_(["mp4", "webm"]))
+        .all()
+    )
 
     return render_template(
         "projects/detail.html",
@@ -160,7 +201,7 @@ def project_detail(slug: str):
         search_q=search_q,
         view_mode=view_mode,
         unlocked=unlocked,
-        purchase=purchase,
+        purchase=None,
         latest_payment=latest_payment,
         components=components,
         preview_videos=preview_videos,
@@ -171,9 +212,8 @@ def project_detail(slug: str):
 
 
 @projects_bp.route("/projects/checkout/upi-qr")
-@login_required
 def checkout_upi_qr():
-    """Serve the static UPI QR image privately to authenticated buyers on checkout."""
+    """Serve the static UPI QR image from private_storage/qr/ for checkout."""
     if get_setting("upi_qr_enabled", "0") != "1":
         return "QR disabled", 404
     filename = get_setting("upi_qr_filename", "")
@@ -191,54 +231,33 @@ def checkout_upi_qr():
 
 
 @projects_bp.route("/projects/<slug>/checkout", methods=["GET", "POST"])
-@login_required
-@limiter.limit("15 per hour", methods=["POST"])
+@limiter.limit("20 per hour", methods=["POST"])
 def checkout(slug: str):
-    """Payment / Checkout section for a project (Free instant unlock or static UPI QR proof upload)."""
+    """No-login checkout: instant free unlock OR static UPI QR payment screenshot submission."""
     project = _get_published_project_or_404(slug)
-    purchase = _user_purchase(current_user.id, project.id)
 
-    # Already unlocked -> go straight to the full Explorer project folder
-    if purchase and purchase.status == "approved":
-        flash("You already own this project. Opening your unlocked folder!", "info")
+    if _has_approved_access(project):
+        flash("This project is unlocked! Opening your project folder.", "info")
         return redirect(url_for("projects.project_detail", slug=project.slug))
 
-    latest_payment = (
-        PaymentRequest.query.filter_by(user_id=current_user.id, project_id=project.id)
-        .order_by(PaymentRequest.created_at.desc())
-        .first()
-    )
+    latest_payment = _latest_guest_payment(project.id)
     has_pending = bool(latest_payment and latest_payment.status == "pending")
 
-    # Free project (₹0): skip QR payment entirely
+    # Free project (₹0): 1-click instant unlock without login
     if project.is_free:
         if request.method == "POST":
-            now = _utcnow()
-            if not purchase:
-                purchase = Purchase(
-                    user_id=current_user.id,
-                    project_id=project.id,
-                    amount=Decimal("0.00"),
-                    status="approved",
-                    approved_at=now,
-                )
-                db.session.add(purchase)
-            else:
-                purchase.amount = Decimal("0.00")
-                purchase.status = "approved"
-                purchase.approved_at = now
-            db.session.commit()
-            flash(f"'{project.title}' has been added to your account for free!", "success")
+            _mark_guest_unlocked(project.id)
+            flash(f"'{project.title}' is now unlocked!", "success")
             return redirect(url_for("projects.project_detail", slug=project.slug))
 
         return render_template(
             "projects/checkout.html",
             project=project,
-            purchase=purchase,
             latest_payment=latest_payment,
             has_pending=False,
             qr_ready=False,
             upi_instructions="",
+            form_data={},
         )
 
     qr_ready = (
@@ -247,38 +266,68 @@ def checkout(slug: str):
     )
     upi_instructions = get_setting(
         "upi_instructions",
-        "Scan the UPI QR code below using any UPI app, pay the exact INR amount shown, and upload a screenshot of your completed transaction. No UTR number is required.",
+        "Scan the UPI QR code below using any UPI app, pay the exact INR amount shown, enter your name and email, and upload a screenshot of the completed payment. No login or UTR number required.",
     )
 
     if request.method == "POST":
         if has_pending:
-            flash("You already have a payment awaiting administrator verification for this project.", "warning")
+            flash("A payment screenshot is already awaiting verification for this project.", "warning")
             return redirect(url_for("projects.checkout", slug=project.slug))
 
         if not qr_ready:
             flash("Payments are temporarily unavailable because the UPI QR code is not configured yet.", "error")
             return redirect(url_for("projects.checkout", slug=project.slug))
 
+        buyer_name = request.form.get("buyer_name", "").strip()
+        buyer_email = request.form.get("buyer_email", "").strip().lower()
+        form_data = {"buyer_name": buyer_name, "buyer_email": buyer_email}
+
+        if len(buyer_name) < 2 or len(buyer_name) > 120:
+            flash("Please enter your name (2–120 characters).", "error")
+            return render_template(
+                "projects/checkout.html",
+                project=project,
+                latest_payment=latest_payment,
+                has_pending=False,
+                qr_ready=qr_ready,
+                upi_instructions=upi_instructions,
+                form_data=form_data,
+            ), 400
+
+        if "@" not in buyer_email or "." not in buyer_email or len(buyer_email) > 255:
+            flash("Please enter a valid email address so the admin can identify your order.", "error")
+            return render_template(
+                "projects/checkout.html",
+                project=project,
+                latest_payment=latest_payment,
+                has_pending=False,
+                qr_ready=qr_ready,
+                upi_instructions=upi_instructions,
+                form_data=form_data,
+            ), 400
+
+        buyer = _get_or_create_guest_buyer(buyer_name, buyer_email)
+
         screenshot_file = request.files.get("payment_screenshot")
         try:
-            saved_rel = save_payment_screenshot(screenshot_file, current_user.id, project.id)
+            saved_rel = save_payment_screenshot(screenshot_file, buyer.id, project.id)
         except ValueError as exc:
             flash(str(exc), "error")
             return render_template(
                 "projects/checkout.html",
                 project=project,
-                purchase=purchase,
                 latest_payment=latest_payment,
                 has_pending=False,
                 qr_ready=qr_ready,
                 upi_instructions=upi_instructions,
+                form_data=form_data,
             ), 400
 
-        # Preserve exact backend project price at order creation
         order_amount = project.price
+        purchase = Purchase.query.filter_by(user_id=buyer.id, project_id=project.id).first()
         if not purchase:
             purchase = Purchase(
-                user_id=current_user.id,
+                user_id=buyer.id,
                 project_id=project.id,
                 amount=order_amount,
                 status="pending",
@@ -291,7 +340,7 @@ def checkout(slug: str):
 
         payment_req = PaymentRequest(
             purchase_id=purchase.id,
-            user_id=current_user.id,
+            user_id=buyer.id,
             project_id=project.id,
             amount=order_amount,
             screenshot_path=saved_rel,
@@ -300,8 +349,10 @@ def checkout(slug: str):
         db.session.add(payment_req)
         db.session.commit()
 
+        _record_guest_payment(project.id, payment_req.id)
+
         flash(
-            "Payment screenshot submitted! Your request is Pending manual verification by the administrator.",
+            "Payment screenshot submitted! Once the administrator approves it, your project folder will unlock on this browser.",
             "success",
         )
         return redirect(url_for("projects.checkout", slug=project.slug))
@@ -309,11 +360,11 @@ def checkout(slug: str):
     return render_template(
         "projects/checkout.html",
         project=project,
-        purchase=purchase,
         latest_payment=latest_payment,
         has_pending=has_pending,
         qr_ready=qr_ready,
         upi_instructions=upi_instructions,
+        form_data={},
     )
 
 
@@ -340,7 +391,7 @@ def view_file(slug: str, file_id: int):
         abort(404)
 
     if not pf.is_preview and not _has_approved_access(project):
-        flash("Purchase approval is required to open this protected resource.", "warning")
+        flash("Payment approval is required to open this protected resource.", "warning")
         return redirect(url_for("projects.checkout", slug=project.slug))
 
     group = classify_extension(pf.file_extension)
@@ -376,115 +427,29 @@ def stream_file(slug: str, file_id: int):
 
 
 @projects_bp.route("/dashboard")
-@login_required
 def user_dashboard():
-    """Customer dashboard: My Projects, Pending Payments, Purchase History, Profile & Sessions."""
-    purchases = (
-        Purchase.query.filter_by(user_id=current_user.id)
-        .order_by(Purchase.created_at.desc())
-        .all()
+    """No-login My Orders page backed by this browser's session."""
+    pmap = _guest_payment_map()
+    all_payments = []
+    for pr_id in pmap.values():
+        pr = db.session.get(PaymentRequest, int(pr_id))
+        if pr:
+            all_payments.append(pr)
+            if pr.status == "approved":
+                _mark_guest_unlocked(pr.project_id)
+    all_payments.sort(key=lambda r: r.created_at, reverse=True)
+
+    unlocked_ids = _guest_unlocked_ids()
+    unlocked_projects = (
+        Project.query.filter(Project.id.in_(unlocked_ids)).all()
+        if unlocked_ids
+        else []
     )
-    approved_purchases = [p for p in purchases if p.status == "approved"]
-    pending_payments = (
-        PaymentRequest.query.filter_by(user_id=current_user.id, status="pending")
-        .order_by(PaymentRequest.created_at.desc())
-        .all()
-    )
-    all_payments = (
-        PaymentRequest.query.filter_by(user_id=current_user.id)
-        .order_by(PaymentRequest.created_at.desc())
-        .all()
-    )
-    active_sessions = (
-        UserSession.query.filter_by(user_id=current_user.id, is_revoked=False)
-        .order_by(UserSession.last_seen_at.desc())
-        .all()
-    )
-    current_token = session.get("ef_session_token", "")
-    current_token_hash = hash_token(current_token) if current_token else ""
+    pending_payments = [p for p in all_payments if p.status == "pending"]
 
     return render_template(
         "projects/dashboard.html",
-        purchases=purchases,
-        approved_purchases=approved_purchases,
+        unlocked_projects=unlocked_projects,
         pending_payments=pending_payments,
         all_payments=all_payments,
-        active_sessions=active_sessions,
-        current_token_hash=current_token_hash,
     )
-
-
-@projects_bp.route("/dashboard/profile", methods=["POST"])
-@login_required
-def update_profile():
-    name = request.form.get("name", "").strip()
-    if len(name) < 2 or len(name) > 120:
-        flash("Name must be between 2 and 120 characters.", "error")
-        return redirect(url_for("projects.user_dashboard"))
-    current_user.name = name
-    db.session.commit()
-    flash("Profile name updated.", "success")
-    return redirect(url_for("projects.user_dashboard"))
-
-
-@projects_bp.route("/dashboard/password", methods=["POST"])
-@login_required
-@limiter.limit("10 per hour")
-def change_password():
-    current_pw = request.form.get("current_password", "")
-    new_pw = request.form.get("new_password", "")
-    confirm_pw = request.form.get("confirm_password", "")
-
-    if current_user.password_hash:
-        if not verify_password(current_user.password_hash, current_pw):
-            flash("Current password is incorrect.", "error")
-            return redirect(url_for("projects.user_dashboard"))
-
-    if len(new_pw) < 8 or not re.search(r"[A-Za-z]", new_pw) or not re.search(r"\d", new_pw):
-        flash("New password must be at least 8 characters and include a letter and a number.", "error")
-        return redirect(url_for("projects.user_dashboard"))
-
-    if new_pw != confirm_pw:
-        flash("New password and confirmation do not match.", "error")
-        return redirect(url_for("projects.user_dashboard"))
-
-    current_user.password_hash = hash_password(new_pw)
-    # Revoke all OTHER active sessions for security
-    current_token = session.get("ef_session_token", "")
-    current_hash = hash_token(current_token) if current_token else ""
-    UserSession.query.filter(
-        UserSession.user_id == current_user.id,
-        UserSession.is_revoked.is_(False),
-        UserSession.session_token_hash != current_hash,
-    ).update({"is_revoked": True}, synchronize_session=False)
-    db.session.commit()
-    flash("Password updated and other active sessions signed out.", "success")
-    return redirect(url_for("projects.user_dashboard"))
-
-
-@projects_bp.route("/dashboard/sessions/<int:session_id>/revoke", methods=["POST"])
-@login_required
-def revoke_session(session_id: int):
-    rec = UserSession.query.filter_by(id=session_id, user_id=current_user.id, is_revoked=False).first()
-    if not rec:
-        flash("Session not found.", "warning")
-        return redirect(url_for("projects.user_dashboard"))
-    rec.is_revoked = True
-    db.session.commit()
-    flash("Session revoked.", "success")
-    return redirect(url_for("projects.user_dashboard"))
-
-
-@projects_bp.route("/dashboard/sessions/revoke-others", methods=["POST"])
-@login_required
-def revoke_other_sessions():
-    current_token = session.get("ef_session_token", "")
-    current_hash = hash_token(current_token) if current_token else ""
-    count = UserSession.query.filter(
-        UserSession.user_id == current_user.id,
-        UserSession.is_revoked.is_(False),
-        UserSession.session_token_hash != current_hash,
-    ).update({"is_revoked": True}, synchronize_session=False)
-    db.session.commit()
-    flash(f"Signed out {count} other active session(s).", "info")
-    return redirect(url_for("projects.user_dashboard"))
