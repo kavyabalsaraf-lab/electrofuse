@@ -6,21 +6,17 @@
 <div class="form-grid-2">
   <div class="admin-card" style="display:flex; flex-direction:column; gap:18px;">
     <div>
-      <h2 style="margin-bottom:8px;">Permanent UPI Details (No Storage Needed)</h2>
-      <p style="color:var(--text-secondary); font-size:0.88rem;">Save your UPI ID and/or an external QR image URL directly inside the database so it never disappears on Render Free restarts.</p>
+      <h2 style="margin-bottom:8px;">QR Image URL (Permanent — No Storage Needed)</h2>
+      <p style="color:var(--text-secondary); font-size:0.88rem;">Paste a direct HTTPS URL to your QR code image so it stays saved permanently inside the database across Render restarts.</p>
     </div>
     <form method="post" style="display:flex; flex-direction:column; gap:12px;">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="action" value="save_upi_details">
       <div class="form-group">
-        <label class="form-label" for="upiId">UPI ID (shown on checkout)</label>
-        <input class="form-control" id="upiId" name="upi_id" type="text" placeholder="yourname@upi" value="{{ upi_id }}">
+        <label class="form-label" for="upiQrUrl">QR Image URL</label>
+        <input class="form-control" id="upiQrUrl" name="upi_qr_url" type="url" required placeholder="https://..." value="{{ upi_qr_url }}">
       </div>
-      <div class="form-group">
-        <label class="form-label" for="upiQrUrl">External QR Image URL (optional)</label>
-        <input class="form-control" id="upiQrUrl" name="upi_qr_url" type="url" placeholder="https://..." value="{{ upi_qr_url }}">
-      </div>
-      <button type="submit" class="btn btn-primary" style="align-self:flex-start;">Save UPI Details</button>
+      <button type="submit" class="btn btn-primary" style="align-self:flex-start;">Save QR URL</button>
     </form>
 
     <hr style="border:none; border-top:1px solid var(--border-subtle);">
@@ -42,31 +38,28 @@
   <div class="admin-card">
     <div class="admin-card-header">
       <h2>Current QR Preview</h2>
-      {% if (has_qr or upi_qr_url or upi_id) and qr_enabled %}<span class="badge badge-free">Active</span>{% elif has_qr or upi_qr_url or upi_id %}<span class="badge badge-paid">Disabled</span>{% else %}<span class="badge badge-error">Not Configured</span>{% endif %}
+      {% if (has_qr or upi_qr_url) and qr_enabled %}<span class="badge badge-free">Active</span>{% elif has_qr or upi_qr_url %}<span class="badge badge-paid">Disabled</span>{% else %}<span class="badge badge-error">Not Configured</span>{% endif %}
     </div>
     {% if upi_qr_url %}
       <img src="{{ upi_qr_url }}" alt="UPI QR Preview" style="max-width:260px; border-radius:var(--radius-md); background:#fff; padding:10px; margin-bottom:14px;">
     {% elif has_qr %}
       <img src="{{ url_for('admin.qr_preview') }}" alt="UPI QR Preview" style="max-width:260px; border-radius:var(--radius-md); background:#fff; padding:10px; margin-bottom:14px;">
     {% endif %}
-    {% if upi_id %}
-      <p style="margin-bottom:14px; font-family:var(--font-mono); color:#7DC0FF;">UPI ID: {{ upi_id }}</p>
-    {% endif %}
-    {% if has_qr or upi_qr_url or upi_id %}
+    {% if has_qr or upi_qr_url %}
       <div class="inline-actions">
         <form method="post">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <input type="hidden" name="action" value="toggle">
           <button type="submit" class="btn btn-secondary btn-sm">{{ 'Disable' if qr_enabled else 'Enable' }}</button>
         </form>
-        <form method="post" data-confirm="Remove the UPI QR code configuration?">
+        <form method="post" data-confirm="Remove the UPI QR code image?">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <input type="hidden" name="action" value="remove">
           <button type="submit" class="btn btn-danger btn-sm">Remove QR</button>
         </form>
       </div>
     {% else %}
-      <p style="color:var(--text-secondary);">No UPI ID or QR code configured yet.</p>
+      <p style="color:var(--text-secondary);">No QR code image configured yet.</p>
     {% endif %}
   </div>
 </div>

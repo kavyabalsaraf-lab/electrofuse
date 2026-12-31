@@ -578,17 +578,15 @@ def qr_settings():
             log_admin_action(g.current_admin.id, "upi_qr_toggled", "site_setting", "upi_qr_enabled", f"enabled={new_val}")
             flash(f"UPI QR code {'enabled' if new_val == '1' else 'disabled'}.", "info")
         elif action == "save_upi_details":
-            upi_id = request.form.get("upi_id", "").strip()[:120]
             upi_qr_url = request.form.get("upi_qr_url", "").strip()[:500]
-            if upi_qr_url and not (upi_qr_url.startswith("https://") or upi_qr_url.startswith("http://")):
+            if not upi_qr_url or not (upi_qr_url.startswith("https://") or upi_qr_url.startswith("http://")):
                 flash("QR Image URL must start with https:// or http://", "error")
                 return redirect(url_for("admin.qr_settings"))
-            set_setting("upi_id", upi_id)
             set_setting("upi_qr_url", upi_qr_url)
-            if upi_qr_url or upi_id:
-                set_setting("upi_qr_enabled", "1")
-            log_admin_action(g.current_admin.id, "upi_details_updated", "site_setting", "upi_id")
-            flash("UPI details saved permanently in database!", "success")
+            set_setting("upi_id", "")
+            set_setting("upi_qr_enabled", "1")
+            log_admin_action(g.current_admin.id, "upi_qr_url_updated", "site_setting", "upi_qr_url")
+            flash("QR image URL saved permanently in database!", "success")
         elif action == "remove":
             delete_upi_qr_file(current_qr)
             set_setting("upi_qr_filename", "")
@@ -602,7 +600,6 @@ def qr_settings():
         "admin/qr_settings.html",
         has_qr=bool(current_qr),
         qr_enabled=qr_enabled,
-        upi_id=get_setting("upi_id", ""),
         upi_qr_url=get_setting("upi_qr_url", ""),
         upi_instructions=get_setting("upi_instructions", "Scan the QR code, pay the exact INR amount, and upload a screenshot of the completed payment."),
     )

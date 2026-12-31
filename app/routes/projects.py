@@ -252,15 +252,14 @@ def checkout(slug: str):
         )
 
     upi_qr_url = get_setting("upi_qr_url", "")
-    upi_id = get_setting("upi_id", "")
     has_uploaded_qr = bool(get_setting("upi_qr_filename", ""))
     qr_ready = (
         get_setting("upi_qr_enabled", "0") == "1"
-        and (has_uploaded_qr or bool(upi_qr_url) or bool(upi_id))
+        and (has_uploaded_qr or bool(upi_qr_url))
     )
     upi_instructions = get_setting(
         "upi_instructions",
-        "Scan the UPI QR code (or pay to the UPI ID below) with the exact INR amount shown, enter your name and email, and upload a screenshot of the completed payment. No login or UTR number required.",
+        "Scan the UPI QR code below using any UPI app, pay the exact INR amount shown, enter your name and email, and upload a screenshot of the completed payment. No login or UTR number required.",
     )
 
     if request.method == "POST":
@@ -286,7 +285,7 @@ def checkout(slug: str):
                 qr_ready=qr_ready,
                 has_uploaded_qr=has_uploaded_qr,
                 upi_qr_url=upi_qr_url,
-                upi_id=upi_id,
+                upi_id="",
                 upi_instructions=upi_instructions,
                 form_data=form_data,
             ), 400
@@ -301,7 +300,7 @@ def checkout(slug: str):
                 qr_ready=qr_ready,
                 has_uploaded_qr=has_uploaded_qr,
                 upi_qr_url=upi_qr_url,
-                upi_id=upi_id,
+                upi_id="",
                 upi_instructions=upi_instructions,
                 form_data=form_data,
             ), 400
@@ -321,7 +320,7 @@ def checkout(slug: str):
                 qr_ready=qr_ready,
                 has_uploaded_qr=has_uploaded_qr,
                 upi_qr_url=upi_qr_url,
-                upi_id=upi_id,
+                upi_id="",
                 upi_instructions=upi_instructions,
                 form_data=form_data,
             ), 400
@@ -368,7 +367,7 @@ def checkout(slug: str):
         qr_ready=qr_ready,
         has_uploaded_qr=has_uploaded_qr,
         upi_qr_url=upi_qr_url,
-        upi_id=upi_id,
+        upi_id="",
         upi_instructions=upi_instructions,
         form_data={},
     )
