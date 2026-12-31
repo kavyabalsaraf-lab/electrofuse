@@ -1,13 +1,16 @@
 """Private file storage, validation, MIME checks, and safe upload helpers."""
 
+from io import BytesIO
 import mimetypes
 from pathlib import Path
 import re
+import tempfile
 import uuid
 from flask import current_app
 from PIL import Image, UnidentifiedImageError
 from werkzeug.datastructures import FileStorage
 from app.services.audit_service import get_setting
+from app.services import object_storage
 from app.utils.security import resolve_safe_path, safe_slug
 
 # Category -> set of allowed lowercase extensions (without leading dot)
@@ -139,38 +142,60 @@ def save_private_project_file(
     storage_filename = f"{uuid.uuid4().hex}.{ext}"
     rel_dir = f"{safe_slug(category_slug)}/{int(project_id)}"
     rel_path = f"{rel_dir}/{storage_filename}"
-
-    base_projects = Path(current_app.config["PRIVATE_PROJECTS_DIR"])
-    target_path = resolve_safe_path(base_projects, rel_path)
-    target_path.parent.mkdir(parents=True, exist_ok=True)
+    guessed_mime = mimetypes.guess_type(original_name)[0] or "application/octet-stream"
 
     max_allowed = max_bytes_for_group(group)
     written = 0
     chunk_size = 1024 * 1024  # 1 MB streaming copy so large videos don't spike RAM
 
-    try:
-        with open(target_path, "wb") as out:
-            while True:
-                chunk = file_storage.stream.read(chunk_size)
-                if not chunk:
-                    break
-                written += len(chunk)
-                if written > max_allowed:
-                    raise ValueError(
-                        f"File exceeds the maximum limit of {format_file_size(max_allowed)} for {group} files."
-                    )
-                out.write(chunk)
+    if object_storage.is_s3_enabled():
+        tmp_path = None
+        try:
+            with tempfile.NamedTemporaryFile(delete=False, suffix=f".{ext}") as tmp:
+                tmp_path = Path(tmp.name)
+                while True:
+                    chunk = file_storage.stream.read(chunk_size)
+                    if not chunk:
+                        break
+                    written += len(chunk)
+                    if written > max_allowed:
+                        raise ValueError(
+                            f"File exceeds the maximum limit of {format_file_size(max_allowed)} for {group} files."
+                        )
+                    tmp.write(chunk)
+            if written == 0:
+                raise ValueError("Uploaded file is empty.")
+            _validate_file_signature(tmp_path, ext)
+            object_storage.upload_local_file(tmp_path, "projects", rel_path, guessed_mime)
+        finally:
+            if tmp_path and tmp_path.exists():
+                tmp_path.unlink(missing_ok=True)
+    else:
+        base_projects = Path(current_app.config["PRIVATE_PROJECTS_DIR"])
+        target_path = resolve_safe_path(base_projects, rel_path)
+        target_path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            with open(target_path, "wb") as out:
+                while True:
+                    chunk = file_storage.stream.read(chunk_size)
+                    if not chunk:
+                        break
+                    written += len(chunk)
+                    if written > max_allowed:
+                        raise ValueError(
+                            f"File exceeds the maximum limit of {format_file_size(max_allowed)} for {group} files."
+                        )
+                    out.write(chunk)
 
-        if written == 0:
-            raise ValueError("Uploaded file is empty.")
+            if written == 0:
+                raise ValueError("Uploaded file is empty.")
 
-        _validate_file_signature(target_path, ext)
-    except Exception:
-        if target_path.exists():
-            target_path.unlink(missing_ok=True)
-        raise
+            _validate_file_signature(target_path, ext)
+        except Exception:
+            if target_path.exists():
+                target_path.unlink(missing_ok=True)
+            raise
 
-    guessed_mime = mimetypes.guess_type(original_name)[0] or "application/octet-stream"
     return {
         "original_filename": original_name,
         "storage_filename": storage_filename,
@@ -184,6 +209,9 @@ def save_private_project_file(
 def delete_private_project_file(relative_path: str) -> None:
     if not relative_path:
         return
+    if object_storage.is_s3_enabled():
+        object_storage.delete_object("projects", relative_path)
+        return
     base_projects = Path(current_app.config["PRIVATE_PROJECTS_DIR"])
     try:
         target = resolve_safe_path(base_projects, relative_path)
@@ -193,8 +221,35 @@ def delete_private_project_file(relative_path: str) -> None:
         current_app.logger.warning("Refused to delete unsafe path: %s", relative_path)
 
 
+def delete_public_thumbnail(filename: str | None) -> None:
+    if not filename:
+        return
+    if object_storage.is_s3_enabled():
+        object_storage.delete_object("thumbnails", filename)
+        return
+    try:
+        target = resolve_safe_path(Path(current_app.config["PUBLIC_UPLOADS_DIR"]), filename)
+        if target.is_file():
+            target.unlink(missing_ok=True)
+    except ValueError:
+        pass
+
+
+def delete_upi_qr_file(filename: str | None) -> None:
+    if not filename:
+        return
+    if object_storage.is_s3_enabled():
+        object_storage.delete_object("qr", filename)
+        return
+    try:
+        target = resolve_safe_path(Path(current_app.config["PRIVATE_QR_DIR"]), filename)
+        target.unlink(missing_ok=True)
+    except ValueError:
+        pass
+
+
 def save_public_thumbnail(file_storage: FileStorage) -> str:
-    """Validate and re-encode a public project thumbnail under app/static/uploads."""
+    """Validate and re-encode a public project thumbnail (S3/R2 when enabled, else static/uploads)."""
     if not file_storage or not file_storage.filename:
         raise ValueError("No thumbnail selected.")
 
@@ -208,23 +263,27 @@ def save_public_thumbnail(file_storage: FileStorage) -> str:
     if len(data) > max_bytes_for_group("image"):
         raise ValueError("Thumbnail exceeds 15 MB limit.")
 
-    from io import BytesIO
-
     try:
         with Image.open(BytesIO(data)) as img:
             img = img.convert("RGB")
             img.thumbnail((960, 600))
             filename = f"thumb_{uuid.uuid4().hex}.jpg"
-            dest = resolve_safe_path(Path(current_app.config["PUBLIC_UPLOADS_DIR"]), filename)
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            img.save(dest, format="JPEG", quality=85, optimize=True)
+            out_buf = BytesIO()
+            img.save(out_buf, format="JPEG", quality=85, optimize=True)
+            encoded = out_buf.getvalue()
+            if object_storage.is_s3_enabled():
+                object_storage.upload_bytes(encoded, "thumbnails", filename, "image/jpeg")
+            else:
+                dest = resolve_safe_path(Path(current_app.config["PUBLIC_UPLOADS_DIR"]), filename)
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_bytes(encoded)
             return filename
     except (UnidentifiedImageError, OSError) as exc:
         raise ValueError("Invalid thumbnail image.") from exc
 
 
 def save_upi_qr_image(file_storage: FileStorage) -> str:
-    """Validate and store the static UPI QR image inside private_storage/qr/."""
+    """Validate and store the static UPI QR image (S3/R2 when enabled, else private_storage/qr/)."""
     if not file_storage or not file_storage.filename:
         raise ValueError("Please select a QR image file.")
 
@@ -236,22 +295,26 @@ def save_upi_qr_image(file_storage: FileStorage) -> str:
     if not data or len(data) > max_bytes_for_group("image"):
         raise ValueError("QR image must be non-empty and under 15 MB.")
 
-    from io import BytesIO
-
     try:
         with Image.open(BytesIO(data)) as img:
             img = img.convert("RGB")
             filename = f"upi_qr_{uuid.uuid4().hex}.png"
-            dest = resolve_safe_path(Path(current_app.config["PRIVATE_QR_DIR"]), filename)
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            img.save(dest, format="PNG", optimize=True)
+            out_buf = BytesIO()
+            img.save(out_buf, format="PNG", optimize=True)
+            encoded = out_buf.getvalue()
+            if object_storage.is_s3_enabled():
+                object_storage.upload_bytes(encoded, "qr", filename, "image/png")
+            else:
+                dest = resolve_safe_path(Path(current_app.config["PRIVATE_QR_DIR"]), filename)
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_bytes(encoded)
             return filename
     except (UnidentifiedImageError, OSError) as exc:
         raise ValueError("Uploaded QR file is not a valid image.") from exc
 
 
 def save_payment_screenshot(file_storage: FileStorage, user_id: int, project_id: int) -> str:
-    """Validate and save a UPI payment screenshot inside private_storage/payment_screenshots/."""
+    """Validate and save a UPI payment screenshot (S3/R2 when enabled, else private_storage/)."""
     if not file_storage or not file_storage.filename:
         raise ValueError("Please upload a screenshot of your completed UPI payment.")
 
@@ -265,16 +328,20 @@ def save_payment_screenshot(file_storage: FileStorage, user_id: int, project_id:
     if len(data) > max_bytes_for_group("image"):
         raise ValueError("Payment screenshot exceeds the 15 MB limit.")
 
-    from io import BytesIO
-
     try:
         with Image.open(BytesIO(data)) as img:
             img = img.convert("RGB")
             img.thumbnail((1600, 1600))
             rel_path = f"u{int(user_id)}_p{int(project_id)}_{uuid.uuid4().hex}.jpg"
-            dest = resolve_safe_path(Path(current_app.config["PRIVATE_PAYMENTS_DIR"]), rel_path)
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            img.save(dest, format="JPEG", quality=88, optimize=True)
+            out_buf = BytesIO()
+            img.save(out_buf, format="JPEG", quality=88, optimize=True)
+            encoded = out_buf.getvalue()
+            if object_storage.is_s3_enabled():
+                object_storage.upload_bytes(encoded, "payment_screenshots", rel_path, "image/jpeg")
+            else:
+                dest = resolve_safe_path(Path(current_app.config["PRIVATE_PAYMENTS_DIR"]), rel_path)
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_bytes(encoded)
             return rel_path
     except (UnidentifiedImageError, OSError) as exc:
         raise ValueError("Uploaded file is not a valid screenshot image.") from exc

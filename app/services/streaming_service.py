@@ -1,18 +1,20 @@
-"""Authorized file streaming (with HTTP Range support) and code rendering."""
+"""Authorized file streaming (local disk OR S3/R2 with HTTP Range) and code rendering."""
 
 from pathlib import Path
 import re
-from flask import Response, abort, request
+from flask import Response, abort, current_app, request, send_file
 from pygments import highlight
 from pygments.formatters import HtmlFormatter
-from pygments.lexers import get_lexer_for_filename, TextLexer
+from pygments.lexers import TextLexer, get_lexer_for_filename
+from app.services import object_storage
+from app.utils.security import resolve_safe_path
 
 _RANGE_RE = re.compile(r"bytes=(\d*)-(\d*)")
 _CHUNK_SIZE = 256 * 1024  # 256 KB streaming chunks
 
 
 def stream_file_with_range(file_path: Path, mime_type: str, inline_filename: str = "") -> Response:
-    """Serve a file safely in chunks with HTTP 206 Range support for video seeking."""
+    """Serve a local file safely in chunks with HTTP 206 Range support for video seeking."""
     if not file_path.is_file():
         abort(404)
 
@@ -72,10 +74,7 @@ def stream_file_with_range(file_path: Path, mime_type: str, inline_filename: str
     )
 
 
-def render_highlighted_code(file_path: Path, original_filename: str, max_bytes: int = 512 * 1024) -> tuple[str, str]:
-    """Return (highlighted_html, pygments_css) for a text/code file."""
-    with open(file_path, "rb") as fh:
-        raw = fh.read(max_bytes + 1)
+def _highlight_bytes(raw: bytes, original_filename: str, max_bytes: int) -> tuple[str, str]:
     truncated = len(raw) > max_bytes
     text = raw[:max_bytes].decode("utf-8", errors="replace")
     if truncated:
@@ -89,3 +88,54 @@ def render_highlighted_code(file_path: Path, original_filename: str, max_bytes: 
     formatter = HtmlFormatter(style="monokai", linenos="table", cssclass="codehilite")
     return highlight(text, lexer, formatter), formatter.get_style_defs(".codehilite")
 
+
+def render_highlighted_code(file_path: Path, original_filename: str, max_bytes: int = 512 * 1024) -> tuple[str, str]:
+    with open(file_path, "rb") as fh:
+        raw = fh.read(max_bytes + 1)
+    return _highlight_bytes(raw, original_filename, max_bytes)
+
+
+def render_highlighted_code_from_storage(
+    relative_path: str, original_filename: str, max_bytes: int = 512 * 1024
+) -> tuple[str | None, str | None]:
+    if object_storage.is_s3_enabled():
+        try:
+            raw = object_storage.read_object_bytes("projects", relative_path, max_bytes=max_bytes)
+        except Exception:
+            current_app.logger.warning("Failed reading code preview from S3: %s", relative_path, exc_info=True)
+            return None, None
+        return _highlight_bytes(raw, original_filename, max_bytes)
+
+    disk_path = resolve_safe_path(Path(current_app.config["PRIVATE_PROJECTS_DIR"]), relative_path)
+    if not disk_path.is_file():
+        return None, None
+    return render_highlighted_code(disk_path, original_filename, max_bytes=max_bytes)
+
+
+def stream_project_file(relative_path: str, mime_type: str, inline_filename: str = "") -> Response:
+    if object_storage.is_s3_enabled():
+        return object_storage.stream_object_with_range(
+            "projects", relative_path, mime_type, inline_filename=inline_filename
+        )
+    try:
+        disk_path = resolve_safe_path(Path(current_app.config["PRIVATE_PROJECTS_DIR"]), relative_path)
+    except ValueError:
+        abort(403)
+    return stream_file_with_range(disk_path, mime_type, inline_filename=inline_filename)
+
+
+def serve_stored_asset(prefix: str, local_dir_key: str, relative_path: str, mime_type: str, cache_control: str = "private, no-store") -> Response:
+    """Serve thumbnails, QR codes, or payment screenshots from S3/R2 or local disk."""
+    if object_storage.is_s3_enabled():
+        return object_storage.stream_object_with_range(
+            prefix, relative_path, mime_type, cache_control=cache_control
+        )
+    try:
+        path = resolve_safe_path(Path(current_app.config[local_dir_key]), relative_path)
+    except ValueError:
+        abort(403)
+    if not path.is_file():
+        abort(404)
+    resp = send_file(path, mimetype=mime_type)
+    resp.headers["Cache-Control"] = cache_control
+    return resp

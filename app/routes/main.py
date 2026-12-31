@@ -4,6 +4,7 @@ from flask import Blueprint, flash, redirect, render_template, request, url_for
 from sqlalchemy import func, or_
 from app.extensions import db, limiter
 from app.models import Category, ContactMessage, Project
+from app.services.streaming_service import serve_stored_asset
 
 main_bp = Blueprint("main", __name__)
 
@@ -210,6 +211,17 @@ def privacy():
 @main_bp.route("/terms")
 def terms():
     return render_template("main/terms.html")
+
+
+@main_bp.route("/media/thumbnails/<path:filename>")
+def thumbnail_media(filename: str):
+    return serve_stored_asset(
+        prefix="thumbnails",
+        local_dir_key="PUBLIC_UPLOADS_DIR",
+        relative_path=filename,
+        mime_type="image/jpeg",
+        cache_control="public, max-age=604800",
+    )
 
 
 @main_bp.route("/health")

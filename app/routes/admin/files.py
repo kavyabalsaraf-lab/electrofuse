@@ -1,8 +1,6 @@
 """Admin Visual File Manager routes (folders, multi-file upload, preview/stream)."""
 
-from pathlib import Path
 from flask import (
-    current_app,
     flash,
     g,
     jsonify,
@@ -22,8 +20,10 @@ from app.services.storage_service import (
     format_file_size,
     save_private_project_file,
 )
-from app.services.streaming_service import render_highlighted_code, stream_file_with_range
-from app.utils.security import resolve_safe_path
+from app.services.streaming_service import (
+    render_highlighted_code_from_storage,
+    stream_project_file,
+)
 
 
 def _build_breadcrumb(folder: ProjectFolder | None) -> list[ProjectFolder]:
@@ -373,13 +373,10 @@ def file_preview(project_id: int, file_id: int):
         return redirect(url_for("admin.file_manager", project_id=project_id))
 
     group = classify_extension(pf.file_extension)
-    base_dir = Path(current_app.config["PRIVATE_PROJECTS_DIR"])
-    disk_path = resolve_safe_path(base_dir, pf.storage_path)
     code_html = None
     code_css = None
     if group == "code" or pf.file_extension in {"txt", "md", "csv"}:
-        if disk_path.is_file():
-            code_html, code_css = render_highlighted_code(disk_path, pf.original_filename)
+        code_html, code_css = render_highlighted_code_from_storage(pf.storage_path, pf.original_filename)
 
     return render_template(
         "admin/file_preview.html",
@@ -398,10 +395,5 @@ def file_stream(project_id: int, file_id: int):
     pf = ProjectFile.query.filter_by(id=file_id, project_id=project_id).first()
     if not pf:
         return "Not found", 404
-    base_dir = Path(current_app.config["PRIVATE_PROJECTS_DIR"])
-    try:
-        disk_path = resolve_safe_path(base_dir, pf.storage_path)
-    except ValueError:
-        return "Forbidden", 403
-    return stream_file_with_range(disk_path, pf.mime_type, inline_filename=pf.original_filename)
+    return stream_project_file(pf.storage_path, pf.mime_type, inline_filename=pf.original_filename)
 

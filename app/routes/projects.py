@@ -1,18 +1,14 @@
 """Public project preview, Explorer folder viewer, guest UPI QR checkout, protected files, and orders."""
 
 from datetime import datetime, timezone
-from decimal import Decimal
-from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 from flask import (
     Blueprint,
     abort,
-    current_app,
     flash,
     redirect,
     render_template,
     request,
-    send_file,
     session,
     url_for,
 )
@@ -24,8 +20,11 @@ from app.services.storage_service import (
     format_file_size,
     save_payment_screenshot,
 )
-from app.services.streaming_service import render_highlighted_code, stream_file_with_range
-from app.utils.security import resolve_safe_path
+from app.services.streaming_service import (
+    render_highlighted_code_from_storage,
+    serve_stored_asset,
+    stream_project_file,
+)
 
 projects_bp = Blueprint("projects", __name__)
 
@@ -213,21 +212,19 @@ def project_detail(slug: str):
 
 @projects_bp.route("/projects/checkout/upi-qr")
 def checkout_upi_qr():
-    """Serve the static UPI QR image from private_storage/qr/ for checkout."""
+    """Serve the static UPI QR image from S3/R2 or private_storage/qr/ for checkout."""
     if get_setting("upi_qr_enabled", "0") != "1":
         return "QR disabled", 404
     filename = get_setting("upi_qr_filename", "")
     if not filename:
         return "QR not configured", 404
-    try:
-        path = resolve_safe_path(Path(current_app.config["PRIVATE_QR_DIR"]), filename)
-    except ValueError:
-        return "Forbidden", 403
-    if not path.is_file():
-        return "Missing", 404
-    response = send_file(path)
-    response.headers["Cache-Control"] = "private, no-store"
-    return response
+    return serve_stored_asset(
+        prefix="qr",
+        local_dir_key="PRIVATE_QR_DIR",
+        relative_path=filename,
+        mime_type="image/png",
+        cache_control="private, no-store",
+    )
 
 
 @projects_bp.route("/projects/<slug>/checkout", methods=["GET", "POST"])
@@ -395,13 +392,10 @@ def view_file(slug: str, file_id: int):
         return redirect(url_for("projects.checkout", slug=project.slug))
 
     group = classify_extension(pf.file_extension)
-    disk_path = resolve_safe_path(
-        Path(current_app.config["PRIVATE_PROJECTS_DIR"]), pf.storage_path
-    )
     code_html = None
     code_css = None
-    if (group == "code" or pf.file_extension in {"txt", "md", "csv"}) and disk_path.is_file():
-        code_html, code_css = render_highlighted_code(disk_path, pf.original_filename)
+    if group == "code" or pf.file_extension in {"txt", "md", "csv"}:
+        code_html, code_css = render_highlighted_code_from_storage(pf.storage_path, pf.original_filename)
 
     return render_template(
         "projects/file_viewer.html",
@@ -417,13 +411,7 @@ def view_file(slug: str, file_id: int):
 @projects_bp.route("/projects/<slug>/file/<int:file_id>/stream")
 def stream_file(slug: str, file_id: int):
     _project, pf = _authorize_project_file(slug, file_id)
-    try:
-        disk_path = resolve_safe_path(
-            Path(current_app.config["PRIVATE_PROJECTS_DIR"]), pf.storage_path
-        )
-    except ValueError:
-        abort(403)
-    return stream_file_with_range(disk_path, pf.mime_type, inline_filename=pf.original_filename)
+    return stream_project_file(pf.storage_path, pf.mime_type, inline_filename=pf.original_filename)
 
 
 @projects_bp.route("/dashboard")

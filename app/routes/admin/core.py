@@ -2,15 +2,12 @@
 
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
-from pathlib import Path
 from flask import (
-    current_app,
     flash,
     g,
     redirect,
     render_template,
     request,
-    send_file,
     url_for,
 )
 from sqlalchemy import func
@@ -31,10 +28,13 @@ from app.services.audit_service import get_setting, log_admin_action, set_settin
 from app.services.storage_service import (
     all_allowed_extensions_sorted,
     delete_private_project_file,
+    delete_public_thumbnail as _delete_public_thumbnail,
+    delete_upi_qr_file,
     save_public_thumbnail,
     save_upi_qr_image,
 )
-from app.utils.security import resolve_safe_path, safe_slug
+from app.services.streaming_service import serve_stored_asset
+from app.utils.security import safe_slug
 
 
 def _parse_inr_price(raw_value: str) -> Decimal:
@@ -62,17 +62,6 @@ def _unique_project_slug(base_title: str, exclude_id: int | None = None) -> str:
             return candidate
         candidate = f"{slug}-{suffix}"
         suffix += 1
-
-
-def _delete_public_thumbnail(filename: str | None) -> None:
-    if not filename:
-        return
-    try:
-        target = resolve_safe_path(Path(current_app.config["PUBLIC_UPLOADS_DIR"]), filename)
-        if target.is_file():
-            target.unlink(missing_ok=True)
-    except ValueError:
-        pass
 
 
 # 1. Dashboard Overview
@@ -454,14 +443,13 @@ def payment_screenshot(req_id: int):
     pr = db.session.get(PaymentRequest, req_id)
     if not pr:
         return "Not found", 404
-    base_dir = Path(current_app.config["PRIVATE_PAYMENTS_DIR"])
-    try:
-        path = resolve_safe_path(base_dir, pr.screenshot_path)
-    except ValueError:
-        return "Forbidden", 403
-    if not path.is_file():
-        return "Screenshot missing", 404
-    return send_file(path)
+    return serve_stored_asset(
+        prefix="payment_screenshots",
+        local_dir_key="PRIVATE_PAYMENTS_DIR",
+        relative_path=pr.screenshot_path,
+        mime_type="image/jpeg",
+        cache_control="private, no-store",
+    )
 
 
 @admin_bp.route("/payments/<int:req_id>/review", methods=["POST"])
@@ -571,12 +559,7 @@ def qr_settings():
                 flash(str(exc), "error")
                 return redirect(url_for("admin.qr_settings"))
 
-            if current_qr:
-                try:
-                    old = resolve_safe_path(Path(current_app.config["PRIVATE_QR_DIR"]), current_qr)
-                    old.unlink(missing_ok=True)
-                except ValueError:
-                    pass
+            delete_upi_qr_file(current_qr)
             set_setting("upi_qr_filename", filename)
             set_setting("upi_qr_enabled", "1")
             log_admin_action(g.current_admin.id, "upi_qr_updated", "site_setting", "upi_qr_filename")
@@ -587,12 +570,7 @@ def qr_settings():
             log_admin_action(g.current_admin.id, "upi_qr_toggled", "site_setting", "upi_qr_enabled", f"enabled={new_val}")
             flash(f"UPI QR code {'enabled' if new_val == '1' else 'disabled'}.", "info")
         elif action == "remove":
-            if current_qr:
-                try:
-                    old = resolve_safe_path(Path(current_app.config["PRIVATE_QR_DIR"]), current_qr)
-                    old.unlink(missing_ok=True)
-                except ValueError:
-                    pass
+            delete_upi_qr_file(current_qr)
             set_setting("upi_qr_filename", "")
             set_setting("upi_qr_enabled", "0")
             log_admin_action(g.current_admin.id, "upi_qr_removed", "site_setting", "upi_qr_filename")
@@ -613,13 +591,13 @@ def qr_preview():
     filename = get_setting("upi_qr_filename", "")
     if not filename:
         return "No QR configured", 404
-    try:
-        path = resolve_safe_path(Path(current_app.config["PRIVATE_QR_DIR"]), filename)
-    except ValueError:
-        return "Forbidden", 403
-    if not path.is_file():
-        return "Missing", 404
-    return send_file(path)
+    return serve_stored_asset(
+        prefix="qr",
+        local_dir_key="PRIVATE_QR_DIR",
+        relative_path=filename,
+        mime_type="image/png",
+        cache_control="private, no-store",
+    )
 
 
 # 8. Website Settings

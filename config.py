@@ -107,6 +107,14 @@ class BaseConfig:
     MAIL_PASSWORD = os.getenv("MAIL_PASSWORD", "")
     MAIL_DEFAULT_SENDER = os.getenv("MAIL_DEFAULT_SENDER", "")
 
+    # Optional S3-compatible permanent object storage (Cloudflare R2 / B2 / Supabase S3 / AWS S3)
+    # Leave blank locally to keep using private_storage/ on disk.
+    S3_ENDPOINT_URL = os.getenv("S3_ENDPOINT_URL", "").strip()
+    S3_BUCKET = os.getenv("S3_BUCKET", "").strip()
+    S3_ACCESS_KEY_ID = os.getenv("S3_ACCESS_KEY_ID", "").strip()
+    S3_SECRET_ACCESS_KEY = os.getenv("S3_SECRET_ACCESS_KEY", "").strip()
+    S3_REGION = os.getenv("S3_REGION", "auto").strip() or "auto"
+
 
 class DevelopmentConfig(BaseConfig):
     DEBUG = True
