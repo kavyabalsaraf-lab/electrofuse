@@ -1,15 +1,15 @@
 {% extends "admin/base_admin.html" %}
 {% block title %}Upload Project — Admin{% endblock %}
-{% block page_heading %}Upload New Project (All-in-One){% endblock %}
+{% block page_heading %}Upload New Project{% endblock %}
 
 {% block content %}
 <div class="admin-card">
   <div class="admin-card-header">
     <div>
-      <h2>Create & Upload Project Resources</h2>
-      <p style="color:var(--text-secondary); font-size:0.9rem;">Fill in project details and attach your video, sample images, source code, circuit diagrams, PCB designs, simulation files, and report in one step. Every file is stored privately inside <code>private_storage/projects/</code>.</p>
+      <h2>Add Project (Google Drive Link — No Storage Needed)</h2>
+      <p style="color:var(--text-secondary); font-size:0.9rem;">Paste your <strong>Google Drive folder link</strong> containing your source code, circuit diagrams, PCB designs, simulation files, and PDF report. The link stays <strong>🔒 Locked</strong> until payment is approved (or unlocked instantly for ₹0 free projects).</p>
     </div>
-    <a href="{{ url_for('admin.file_manager') }}" class="btn btn-secondary btn-sm">Open File Manager</a>
+    <a href="{{ url_for('admin.projects') }}" class="btn btn-secondary btn-sm">All Projects</a>
   </div>
 
   <form method="post" enctype="multipart/form-data" style="display:flex; flex-direction:column; gap:22px;">
@@ -39,7 +39,7 @@
           <input class="form-control" id="price" name="price" type="number" min="0" step="0.01" required value="0.00">
         </div>
         <div class="form-group">
-          <label class="form-label" for="thumbnail">Project Card Thumbnail (PNG / JPG / WEBP)</label>
+          <label class="form-label" for="thumbnail">Project Card Thumbnail (Optional: PNG / JPG / WEBP)</label>
           <input class="form-control" id="thumbnail" name="thumbnail" type="file" accept=".png,.jpg,.jpeg,.webp">
         </div>
       </div>
@@ -81,79 +81,64 @@
           <label class="form-label" for="components_list">Components List (one per line)</label>
           <textarea class="form-control" id="components_list" name="components_list" rows="3" placeholder="ESP32 DevKit&#10;DHT22 Sensor&#10;Relay Module"></textarea>
         </div>
-        <div style="display:flex; flex-direction:column; gap:12px;">
-          <div class="form-group">
-            <label class="form-label" for="keywords">Search Keywords (comma-separated)</label>
-            <input class="form-control" id="keywords" name="keywords" type="text" placeholder="smart home, iot, automation">
-          </div>
-          <div class="form-group">
-            <label class="form-label" for="youtube_url">YouTube Tutorial URL</label>
-            <input class="form-control" id="youtube_url" name="youtube_url" type="url" placeholder="https://www.youtube.com/watch?v=...">
-          </div>
+        <div class="form-group">
+          <label class="form-label" for="keywords">Search Keywords (comma-separated)</label>
+          <input class="form-control" id="keywords" name="keywords" type="text" placeholder="smart home, iot, automation">
         </div>
       </div>
     </div>
 
-    <!-- Section 2: Public Preview Resources -->
-    <div class="panel-card" style="padding:20px; display:flex; flex-direction:column; gap:16px; border-color:rgba(34,197,94,0.35);">
+    <!-- Section 2: Google Drive Source Code Link & Optional YouTube -->
+    <div class="panel-card" style="padding:20px; display:flex; flex-direction:column; gap:16px; border-color:rgba(22,139,255,0.4);">
       <div class="inline-actions" style="justify-content:space-between;">
-        <h3>2. Public Preview Files</h3>
-        <span class="badge badge-free">Visible Before Purchase</span>
+        <h3>2. Protected Project Files Link (No Cloud Storage Required)</h3>
+        <span class="badge badge-paid">🔒 Locked Until Approved</span>
       </div>
-      <div class="form-grid-2">
+      <div class="form-group">
+        <label class="form-label" for="resource_link">Google Drive Folder / File Link (Source Code, Circuit, PCB, Simulation, PDF)</label>
+        <input class="form-control" id="resource_link" name="resource_link" type="url" placeholder="https://drive.google.com/drive/folders/...">
+        <span class="auth-hint">Saved permanently in your database. Hidden from visitors until payment is approved (or unlocked for free ₹0 projects).</span>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="youtube_url">YouTube Tutorial URL (Optional — Public Preview)</label>
+        <input class="form-control" id="youtube_url" name="youtube_url" type="url" placeholder="https://www.youtube.com/watch?v=...">
+      </div>
+    </div>
+
+    <!-- Section 3: Optional Direct File Uploads (Collapsed by default) -->
+    <details class="panel-card" style="padding:18px;">
+      <summary style="cursor:pointer; font-weight:600; color:var(--text-secondary);">Optional: Upload direct files into folder storage (only needed if using local/S3 storage)</summary>
+      <div class="form-grid-2" style="margin-top:14px;">
         <div class="form-group">
-          <label class="form-label" for="demo_videos">🎬 Demonstration Video (.mp4, .webm — max 500 MB)</label>
-          <input class="form-control" id="demo_videos" name="demo_videos" type="file" multiple accept=".mp4,.webm">
-        </div>
-        <div class="form-group">
-          <label class="form-label" for="sample_images">🖼️ Sample Images / Screenshots (.png, .jpg, .webp — max 15 MB)</label>
+          <label class="form-label" for="sample_images">Sample Images (.png, .jpg, .webp)</label>
           <input class="form-control" id="sample_images" name="sample_images" type="file" multiple accept=".png,.jpg,.jpeg,.webp">
         </div>
-      </div>
-    </div>
-
-    <!-- Section 3: Protected / Paid Resources -->
-    <div class="panel-card" style="padding:20px; display:flex; flex-direction:column; gap:16px; border-color:rgba(245,158,11,0.35);">
-      <div class="inline-actions" style="justify-content:space-between;">
-        <h3>3. Protected Project Files</h3>
-        <span class="badge badge-paid">🔒 Locked Until Purchase Approved</span>
-      </div>
-      <div class="form-grid-2">
         <div class="form-group">
-          <label class="form-label" for="source_code">💻 Source Code (.ino, .c, .cpp, .h, .py, .js, .html, .css, .v — max 25 MB)</label>
+          <label class="form-label" for="source_code">Source Code (.ino, .c, .cpp, .py, .zip)</label>
           <input class="form-control" id="source_code" name="source_code" type="file" multiple accept=".ino,.c,.cpp,.cc,.h,.hpp,.py,.js,.ts,.html,.css,.json,.v,.vh,.vhd,.sv,.zip">
         </div>
         <div class="form-group">
-          <label class="form-label" for="simulation_files">📊 Simulation Files (.zip, .7z, .rar, .pdsprj, .dsn, .sim, .asc — max 500 MB)</label>
+          <label class="form-label" for="simulation_files">Simulation Files (.zip, .7z, .rar, .pdsprj, .dsn)</label>
           <input class="form-control" id="simulation_files" name="simulation_files" type="file" multiple accept=".zip,.7z,.rar,.pdsprj,.dsn,.sim,.asc,.cir,.slx,.mdl">
         </div>
         <div class="form-group">
-          <label class="form-label" for="circuit_diagrams">⚡ Circuit Diagrams (.pdf, .png, .jpg, .kicad_sch, .sch)</label>
-          <input class="form-control" id="circuit_diagrams" name="circuit_diagrams" type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.webp,.kicad_sch,.sch,.zip">
-        </div>
-        <div class="form-group">
-          <label class="form-label" for="pcb_designs">🛠️ PCB Design Files (.kicad_pcb, .kicad_pro, .gbr, .drl, .zip)</label>
-          <input class="form-control" id="pcb_designs" name="pcb_designs" type="file" multiple accept=".kicad_pcb,.kicad_pro,.kicad_mod,.pcb,.brd,.gbr,.drl,.step,.stl,.zip">
-        </div>
-        <div class="form-group" style="grid-column:1 / -1;">
-          <label class="form-label" for="project_reports">📄 Project Report & Docs (.pdf, .docx, .txt, .md — max 50 MB)</label>
+          <label class="form-label" for="project_reports">Project Report (.pdf, .docx, .txt)</label>
           <input class="form-control" id="project_reports" name="project_reports" type="file" multiple accept=".pdf,.docx,.doc,.txt,.md,.csv,.xlsx">
         </div>
       </div>
-    </div>
+    </details>
 
     <!-- Section 4: Visibility & Submit -->
     <div class="inline-actions" style="justify-content:space-between; flex-wrap:wrap; gap:16px;">
       <div class="inline-actions" style="gap:20px;">
         <label class="checkbox-label"><input type="checkbox" name="is_published" checked> Publish immediately on website</label>
-        <label class="checkbox-label"><input type="checkbox" name="is_featured"> Feature on homepage</label>
+        <label class="checkbox-label"><input type="checkbox" name="is_featured" checked> Feature on homepage</label>
       </div>
       <div class="inline-actions">
         <a href="{{ url_for('admin.projects') }}" class="btn btn-secondary">Cancel</a>
-        <button type="submit" class="btn btn-primary btn-lg">⬆️ Upload Project</button>
+        <button type="submit" class="btn btn-primary btn-lg">Save & Publish Project</button>
       </div>
     </div>
   </form>
 </div>
 {% endblock %}
-

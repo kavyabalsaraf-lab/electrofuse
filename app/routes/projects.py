@@ -183,11 +183,6 @@ def project_detail(slug: str):
     latest_payment = _latest_guest_payment(project.id)
 
     components = [line.strip() for line in (project.components_list or "").splitlines() if line.strip()]
-    preview_videos = (
-        ProjectFile.query.filter_by(project_id=project.id, is_preview=True, is_active=True)
-        .filter(ProjectFile.file_extension.in_(["mp4", "webm"]))
-        .all()
-    )
 
     return render_template(
         "projects/detail.html",
@@ -203,7 +198,6 @@ def project_detail(slug: str):
         purchase=None,
         latest_payment=latest_payment,
         components=components,
-        preview_videos=preview_videos,
         youtube_embed=_extract_youtube_embed_url(project.youtube_url),
         format_size=format_file_size,
         classify_ext=classify_extension,
@@ -257,13 +251,16 @@ def checkout(slug: str):
             form_data={},
         )
 
+    upi_qr_url = get_setting("upi_qr_url", "")
+    upi_id = get_setting("upi_id", "")
+    has_uploaded_qr = bool(get_setting("upi_qr_filename", ""))
     qr_ready = (
         get_setting("upi_qr_enabled", "0") == "1"
-        and bool(get_setting("upi_qr_filename", ""))
+        and (has_uploaded_qr or bool(upi_qr_url) or bool(upi_id))
     )
     upi_instructions = get_setting(
         "upi_instructions",
-        "Scan the UPI QR code below using any UPI app, pay the exact INR amount shown, enter your name and email, and upload a screenshot of the completed payment. No login or UTR number required.",
+        "Scan the UPI QR code (or pay to the UPI ID below) with the exact INR amount shown, enter your name and email, and upload a screenshot of the completed payment. No login or UTR number required.",
     )
 
     if request.method == "POST":
@@ -287,6 +284,9 @@ def checkout(slug: str):
                 latest_payment=latest_payment,
                 has_pending=False,
                 qr_ready=qr_ready,
+                has_uploaded_qr=has_uploaded_qr,
+                upi_qr_url=upi_qr_url,
+                upi_id=upi_id,
                 upi_instructions=upi_instructions,
                 form_data=form_data,
             ), 400
@@ -299,6 +299,9 @@ def checkout(slug: str):
                 latest_payment=latest_payment,
                 has_pending=False,
                 qr_ready=qr_ready,
+                has_uploaded_qr=has_uploaded_qr,
+                upi_qr_url=upi_qr_url,
+                upi_id=upi_id,
                 upi_instructions=upi_instructions,
                 form_data=form_data,
             ), 400
@@ -316,6 +319,9 @@ def checkout(slug: str):
                 latest_payment=latest_payment,
                 has_pending=False,
                 qr_ready=qr_ready,
+                has_uploaded_qr=has_uploaded_qr,
+                upi_qr_url=upi_qr_url,
+                upi_id=upi_id,
                 upi_instructions=upi_instructions,
                 form_data=form_data,
             ), 400
@@ -360,6 +366,9 @@ def checkout(slug: str):
         latest_payment=latest_payment,
         has_pending=has_pending,
         qr_ready=qr_ready,
+        has_uploaded_qr=has_uploaded_qr,
+        upi_qr_url=upi_qr_url,
+        upi_id=upi_id,
         upi_instructions=upi_instructions,
         form_data={},
     )

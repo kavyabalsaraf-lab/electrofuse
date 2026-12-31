@@ -150,12 +150,28 @@ def create_app(config_name: str = "development") -> Flask:
     return app
 
 
+def _ensure_project_columns() -> None:
+    """Safely add new columns to existing SQLite/PostgreSQL databases without data loss."""
+    from sqlalchemy import inspect, text
+
+    inspector = inspect(db.engine)
+    if "projects" not in inspector.get_table_names():
+        return
+    cols = {c["name"] for c in inspector.get_columns("projects")}
+    if "resource_link" not in cols:
+        with db.engine.begin() as conn:
+            conn.execute(
+                text("ALTER TABLE projects ADD COLUMN resource_link VARCHAR(500) NOT NULL DEFAULT ''")
+            )
+
+
 def _bootstrap_database(app: Flask, Category) -> None:
     """Idempotently create missing tables, default categories, and optional initial admin."""
     from app.models import AdminUser
     from app.utils.security import hash_password
 
     db.create_all()
+    _ensure_project_columns()
     for order, (name, description, icon_name) in enumerate(DEFAULT_CATEGORIES, start=1):
         slug = safe_slug(name)
         if not Category.query.filter_by(slug=slug).first():

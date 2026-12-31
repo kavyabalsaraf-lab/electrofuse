@@ -41,6 +41,8 @@ class Project(db.Model):
     microcontroller = db.Column(db.String(120), default="", nullable=False, index=True)
     keywords = db.Column(db.String(500), default="", nullable=False)
     youtube_url = db.Column(db.String(500), default="", nullable=False)
+    # Protected Google Drive / external link revealed ONLY after unlock or payment approval
+    resource_link = db.Column(db.String(500), default="", nullable=False)
     thumbnail = db.Column(db.String(255), nullable=True)
 
     category_id = db.Column(

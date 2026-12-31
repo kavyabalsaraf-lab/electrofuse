@@ -57,6 +57,13 @@ def index():
         .limit(6)
         .all()
     )
+    if not featured_projects:
+        featured_projects = (
+            Project.query.filter_by(is_published=True)
+            .order_by(Project.created_at.desc())
+            .limit(6)
+            .all()
+        )
     recent_projects = (
         Project.query.filter_by(is_published=True)
         .order_by(Project.created_at.desc())

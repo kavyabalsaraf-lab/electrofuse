@@ -11,7 +11,6 @@ from app.services.storage_service import save_private_project_file, save_public_
 
 # (form_field_name, folder_display_name, is_public_preview)
 UPLOAD_BUCKETS = [
-    ("demo_videos", "Demonstration Video", True),
     ("sample_images", "Sample Images", True),
     ("source_code", "Source Code", False),
     ("circuit_diagrams", "Circuit Diagrams", False),
@@ -19,6 +18,15 @@ UPLOAD_BUCKETS = [
     ("simulation_files", "Simulation Files", False),
     ("project_reports", "Project Report", False),
 ]
+
+
+def _clean_external_url(raw: str) -> str:
+    url = (raw or "").strip()
+    if not url:
+        return ""
+    if not (url.startswith("https://") or url.startswith("http://")):
+        raise ValueError("External link must start with https:// or http://")
+    return url[:500]
 
 
 @admin_bp.route("/upload", methods=["GET", "POST"])
@@ -42,6 +50,18 @@ def upload_project():
         except ValueError as exc:
             price = Decimal("0.00")
             errors.append(str(exc))
+
+        try:
+            resource_link = _clean_external_url(request.form.get("resource_link", ""))
+        except ValueError as exc:
+            resource_link = ""
+            errors.append(f"Google Drive / Resource Link: {exc}")
+
+        try:
+            youtube_url = _clean_external_url(request.form.get("youtube_url", ""))
+        except ValueError as exc:
+            youtube_url = ""
+            errors.append(f"YouTube URL: {exc}")
 
         thumbnail_name = None
         thumb_file = request.files.get("thumbnail")
@@ -69,7 +89,8 @@ def upload_project():
             technology=request.form.get("technology", "").strip()[:180],
             microcontroller=request.form.get("microcontroller", "").strip()[:120],
             keywords=request.form.get("keywords", "").strip()[:500],
-            youtube_url=request.form.get("youtube_url", "").strip()[:500],
+            youtube_url=youtube_url,
+            resource_link=resource_link,
             thumbnail=thumbnail_name,
             category_id=category.id,
             price=price,

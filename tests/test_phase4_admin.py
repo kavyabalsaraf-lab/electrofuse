@@ -166,7 +166,7 @@ def test_project_crud_file_manager_upload_preview_and_stream(app, client):
         project = Project.query.first()
         assert project is not None
         assert project.price == 199
-        assert ProjectFolder.query.filter_by(project_id=project.id).count() == 7
+        assert ProjectFolder.query.filter_by(project_id=project.id).count() == 6
         code_folder = ProjectFolder.query.filter_by(project_id=project.id, folder_name="Source Code").first()
         pid, code_fid = project.id, code_folder.id
 
@@ -297,15 +297,13 @@ def test_all_in_one_upload_project(app, client):
     _login_admin(client)
     page = client.get("/admin/upload")
     assert page.status_code == 200
-    assert b"Upload New Project (All-in-One)" in page.data
+    assert b"Google Drive" in page.data
 
     with app.app_context():
         cat = Category.query.filter_by(slug="arduino-projects").first()
         cat_id = cat.id
 
-    # Minimal valid MP4 header bytes
-    fake_mp4 = b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom"
-
+    drive_url = "https://drive.google.com/drive/folders/SECRET_FOLDER_XYZ"
     resp = client.post(
         "/admin/upload",
         data={
@@ -313,9 +311,10 @@ def test_all_in_one_upload_project(app, client):
             "category_id": cat_id,
             "price": "99.00",
             "short_description": "PID-based autonomous line following robot.",
+            "resource_link": drive_url,
             "is_published": "on",
+            "is_featured": "on",
             "thumbnail": (BytesIO(_png_bytes()), "robot.png"),
-            "demo_videos": (BytesIO(fake_mp4), "demo.mp4"),
             "sample_images": (BytesIO(_png_bytes()), "shot1.png"),
             "source_code": (BytesIO(b"void setup(){}\nvoid loop(){}\n"), "robot.ino"),
             "simulation_files": (BytesIO(b"PK\x03\x04simarchive"), "proteus_sim.zip"),
@@ -325,23 +324,35 @@ def test_all_in_one_upload_project(app, client):
         follow_redirects=True,
     )
     assert resp.status_code == 200
-    assert b"created with 5 uploaded file(s)" in resp.data
+    assert b"created with 4 uploaded file(s)" in resp.data
 
     with app.app_context():
         proj = Project.query.filter_by(title="Arduino Line Follower Robot").first()
         assert proj is not None
         assert proj.is_published is True
-        assert ProjectFolder.query.filter_by(project_id=proj.id).count() == 7
+        assert proj.resource_link == drive_url
+        assert ProjectFolder.query.filter_by(project_id=proj.id).count() == 6
 
-        vid = ProjectFile.query.filter_by(original_filename="demo.mp4").first()
         img = ProjectFile.query.filter_by(original_filename="shot1.png").first()
         ino = ProjectFile.query.filter_by(original_filename="robot.ino").first()
         sim = ProjectFile.query.filter_by(original_filename="proteus_sim.zip").first()
         pdf = ProjectFile.query.filter_by(original_filename="report.pdf").first()
 
-        assert vid.is_preview is True
         assert img.is_preview is True
         assert ino.is_preview is False
         assert sim.is_preview is False
         assert pdf.is_preview is False
+
+    # Drive link MUST be hidden before payment approval
+    public_view = client.get("/projects/arduino-line-follower-robot")
+    assert public_view.status_code == 200
+    assert b"SECRET_FOLDER_XYZ" not in public_view.data
+    assert b"Pay to Unlock" in public_view.data
+
+    # Once unlocked in session, Drive link is revealed
+    with client.session_transaction() as sess:
+        sess["ef_unlocked_projects"] = [proj.id]
+    unlocked_view = client.get("/projects/arduino-line-follower-robot")
+    assert b"SECRET_FOLDER_XYZ" in unlocked_view.data
+    assert b"Open Google Drive Files" in unlocked_view.data
 

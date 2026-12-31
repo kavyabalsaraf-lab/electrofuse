@@ -143,23 +143,36 @@
       </div>
     </div>
 
-    <!-- Demo Video & YouTube -->
-    {% if preview_videos or youtube_embed %}
-      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:20px;">
-        {% for vid in preview_videos %}
-          <div class="panel-card">
-            <h3 style="margin-bottom:12px;">Demonstration Video: {{ vid.original_filename }}</h3>
-            <video controls style="width:100%; max-height:360px; border-radius:var(--radius-sm); background:#000;" src="{{ url_for('projects.stream_file', slug=project.slug, file_id=vid.id) }}"></video>
-          </div>
-        {% endfor %}
-        {% if youtube_embed %}
-          <div class="panel-card">
-            <h3 style="margin-bottom:12px;">YouTube Tutorial</h3>
-            <div style="position:relative; aspect-ratio:16/9;">
-              <iframe src="{{ youtube_embed }}" title="YouTube tutorial" style="width:100%; height:100%; border:none; border-radius:var(--radius-sm);" allowfullscreen></iframe>
-            </div>
-          </div>
+    <!-- Protected Google Drive Resource Box -->
+    {% if project.resource_link %}
+      <div class="panel-card" style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:16px; border-color:{{ 'rgba(34,197,94,0.45)' if unlocked else 'rgba(245,158,11,0.45)' }};">
+        <div>
+          <h3 style="margin-bottom:4px;">{{ 'Source Code & Project Files (Unlocked)' if unlocked else '🔒 Source Code & Project Files (Google Drive)' }}</h3>
+          <p style="color:var(--text-secondary); font-size:0.9rem;">
+            {% if unlocked %}
+              Your access is unlocked! Open the Google Drive folder below to access source code, schematics, simulations, and documentation.
+            {% else %}
+              The Google Drive link is hidden until payment is approved{% if project.is_free %} (click Unlock Free Project above){% endif %}.
+            {% endif %}
+          </p>
+        </div>
+        {% if unlocked %}
+          <a href="{{ project.resource_link }}" target="_blank" rel="noopener noreferrer" class="btn btn-primary">Open Google Drive Files →</a>
+        {% else %}
+          <a href="{{ url_for('projects.checkout', slug=project.slug) }}" class="btn btn-secondary">
+            {% if project.is_free %}Unlock Free Project{% else %}🔒 Pay to Unlock{% endif %}
+          </a>
         {% endif %}
+      </div>
+    {% endif %}
+
+    <!-- Optional YouTube Tutorial Embed (No server video storage needed) -->
+    {% if youtube_embed %}
+      <div class="panel-card">
+        <h3 style="margin-bottom:12px;">YouTube Tutorial</h3>
+        <div style="position:relative; aspect-ratio:16/9;">
+          <iframe src="{{ youtube_embed }}" title="YouTube tutorial" style="width:100%; height:100%; border:none; border-radius:var(--radius-sm);" allowfullscreen></iframe>
+        </div>
       </div>
     {% endif %}
 
