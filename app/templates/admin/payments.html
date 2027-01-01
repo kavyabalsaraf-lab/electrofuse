@@ -51,7 +51,12 @@
                     </form>
                   </div>
                 {% else %}
-                  <span style="font-size:0.8rem; color:var(--text-muted);">{{ pr.rejection_reason or 'Reviewed' }}</span>
+                  <div style="display:flex; flex-direction:column; gap:4px;">
+                    <span style="font-size:0.8rem; color:var(--text-muted);">{{ pr.rejection_reason or 'Reviewed' }}</span>
+                    {% if pr.status == 'approved' and pr.project.resource_link %}
+                      <a href="{{ pr.project.resource_link }}" target="_blank" rel="noopener noreferrer" class="auth-link" style="font-size:0.78rem;">Open Drive Link ↗</a>
+                    {% endif %}
+                  </div>
                 {% endif %}
               </td>
             </tr>

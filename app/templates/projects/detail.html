@@ -24,9 +24,12 @@
 
     <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
       {% if unlocked %}
+        {% if project.resource_link %}
+          <a href="{{ project.resource_link }}" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-lg">Open Google Drive Files →</a>
+        {% endif %}
         <span class="badge badge-free" style="padding:10px 16px; font-size:0.9rem;">Full Folder Unlocked</span>
       {% elif latest_payment and latest_payment.status == 'pending' %}
-        <a href="{{ url_for('projects.checkout', slug=project.slug) }}" class="btn btn-secondary btn-lg">Payment Pending Review</a>
+        <a href="{{ url_for('projects.checkout', slug=project.slug) }}" class="btn btn-secondary btn-lg">Payment Sent for Verification</a>
       {% else %}
         <a href="{{ url_for('projects.checkout', slug=project.slug) }}" class="btn btn-primary btn-lg">
           {% if project.is_free %}Unlock Free Project{% else %}Buy Now — ₹{{ "%.0f"|format(project.price) }}{% endif %}
