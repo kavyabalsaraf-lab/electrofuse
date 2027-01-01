@@ -319,6 +319,19 @@ def test_qr_upload_and_payment_review_atomic(app, client):
     assert checkout_html.status_code == 200
     assert b"electrofuse@okaxis" not in checkout_html.data
 
+    # Payments reset requires typing RESET and keeps projects & QR intact
+    bad_reset = client.post("/admin/payments/reset", data={"confirm_text": "nope"}, follow_redirects=True)
+    assert b"Reset canceled" in bad_reset.data
+    with app.app_context():
+        assert PaymentRequest.query.count() == 1
+
+    ok_reset = client.post("/admin/payments/reset", data={"confirm_text": "RESET"}, follow_redirects=True)
+    assert b"sales dashboard reset" in ok_reset.data
+    with app.app_context():
+        assert PaymentRequest.query.count() == 0
+        assert Purchase.query.count() == 0
+        assert Project.query.count() == 1  # Projects stay completely safe!
+
 
 def test_all_in_one_upload_project(app, client):
     _login_admin(client)

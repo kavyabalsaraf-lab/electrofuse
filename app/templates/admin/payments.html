@@ -11,6 +11,11 @@
       <a href="{{ url_for('admin.payments', status='rejected') }}" class="btn btn-sm {{ 'btn-primary' if status_filter == 'rejected' else 'btn-ghost' }}">Rejected</a>
       <a href="{{ url_for('admin.payments', status='all') }}" class="btn btn-sm {{ 'btn-primary' if status_filter == 'all' else 'btn-ghost' }}">All</a>
     </div>
+    <form method="post" action="{{ url_for('admin.payments_reset') }}" class="inline-actions" data-confirm="This permanently deletes ALL payment requests, screenshots, and sales counters (your projects, thumbnails, Drive links, QR, and admin login stay safe). Continue?">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input class="form-control" name="confirm_text" type="text" placeholder="Type RESET" required style="width:120px; padding:6px 10px; font-size:0.8rem;">
+      <button type="submit" class="btn btn-danger btn-sm">Reset All Payments</button>
+    </form>
   </div>
 
   {% if payments %}

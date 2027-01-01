@@ -536,6 +536,32 @@ def payment_review(req_id: int):
     return redirect(url_for("admin.payments"))
 
 
+@admin_bp.route("/payments/reset", methods=["POST"])
+@admin_required
+def payments_reset():
+    """Clear all payment requests and purchase records while keeping projects, QR, and admin intact."""
+    confirm_text = request.form.get("confirm_text", "").strip().upper()
+    if confirm_text != "RESET":
+        flash("Reset canceled. Type RESET exactly to clear payment history and sales counters.", "warning")
+        return redirect(url_for("admin.payments"))
+
+    deleted_pr = PaymentRequest.query.delete(synchronize_session=False)
+    deleted_pu = Purchase.query.delete(synchronize_session=False)
+    db.session.commit()
+    log_admin_action(
+        g.current_admin.id,
+        "payments_reset",
+        "payment_request",
+        None,
+        f"deleted_payment_requests={deleted_pr}, deleted_purchases={deleted_pu}",
+    )
+    flash(
+        f"Payment section and sales dashboard reset! Cleared {deleted_pr} payment request(s) and {deleted_pu} purchase record(s). Your projects and QR settings were kept safe.",
+        "success",
+    )
+    return redirect(url_for("admin.payments"))
+
+
 # 6. User Management
 @admin_bp.route("/users")
 @admin_required
