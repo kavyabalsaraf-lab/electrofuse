@@ -190,28 +190,24 @@ def _bootstrap_database(app: Flask, Category) -> None:
     for order, (name, description, icon_name) in enumerate(DEFAULT_CATEGORIES, start=1):
         slug = safe_slug(name)
         if not Category.query.filter_by(slug=slug).first():
-            db.session.add(
-                Category(
-                    name=name,
-                    slug=slug,
-                    description=description,
-                    icon_name=icon_name,
-                    display_order=order,
-                )
-            )
+            cat = Category()
+            cat.name = name
+            cat.slug = slug
+            cat.description = description
+            cat.icon_name = icon_name
+            cat.display_order = order
+            db.session.add(cat)
     db.session.commit()
 
     boot_user = os.getenv("ADMIN_BOOTSTRAP_USERNAME", "").strip()
     boot_pass = os.getenv("ADMIN_BOOTSTRAP_PASSWORD", "")
     if boot_user and len(boot_pass) >= 10 and AdminUser.query.count() == 0:
-        db.session.add(
-            AdminUser(
-                username=boot_user,
-                password_hash=hash_password(boot_pass),
-                two_factor_enabled=False,
-                is_active=True,
-            )
-        )
+        admin = AdminUser()
+        admin.username = boot_user
+        admin.password_hash = hash_password(boot_pass)
+        admin.two_factor_enabled = False
+        admin.is_active = True
+        db.session.add(admin)
         db.session.commit()
         app.logger.info("Bootstrapped initial administrator '%s'.", boot_user)
 
@@ -227,15 +223,13 @@ def _register_cli(app: Flask, Category) -> None:
             slug = safe_slug(name)
             existing = Category.query.filter_by(slug=slug).first()
             if not existing:
-                db.session.add(
-                    Category(
-                        name=name,
-                        slug=slug,
-                        description=description,
-                        icon_name=icon_name,
-                        display_order=order,
-                    )
-                )
+                cat = Category()
+                cat.name = name
+                cat.slug = slug
+                cat.description = description
+                cat.icon_name = icon_name
+                cat.display_order = order
+                db.session.add(cat)
                 added += 1
         db.session.commit()
         click.echo(f"Database initialized. Added {added} default categories.")
@@ -263,12 +257,11 @@ def _register_cli(app: Flask, Category) -> None:
         if AdminUser.query.filter_by(username=uname).first():
             raise click.ClickException(f"Admin user '{uname}' already exists.")
 
-        admin = AdminUser(
-            username=uname,
-            password_hash=hash_password(password),
-            two_factor_enabled=False,
-            is_active=True,
-        )
+        admin = AdminUser()
+        admin.username = uname
+        admin.password_hash = hash_password(password)
+        admin.two_factor_enabled = False
+        admin.is_active = True
         db.session.add(admin)
         db.session.commit()
         click.echo(f"Administrator '{uname}' created. Sign in at /admin/login and enable 2FA.")
