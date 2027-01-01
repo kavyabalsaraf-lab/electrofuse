@@ -3,8 +3,7 @@
 from pathlib import Path
 import os
 import click
-from flask import Flask, flash, redirect, render_template, session, url_for
-from flask_login import current_user, logout_user
+from flask import Flask, render_template
 from sqlalchemy import event
 from sqlalchemy.engine import Engine
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -222,6 +221,7 @@ def _register_cli(app: Flask, Category) -> None:
     def init_db_command():
         """Create database tables and seed the 10 default project categories."""
         db.create_all()
+        _ensure_project_columns()
         added = 0
         for order, (name, description, icon_name) in enumerate(DEFAULT_CATEGORIES, start=1):
             slug = safe_slug(name)
