@@ -598,31 +598,39 @@ def qr_settings():
             log_admin_action(g.current_admin.id, "upi_qr_toggled", "site_setting", "upi_qr_enabled", f"enabled={new_val}")
             flash(f"UPI QR code {'enabled' if new_val == '1' else 'disabled'}.", "info")
         elif action == "save_upi_details":
-            upi_qr_url = request.form.get("upi_qr_url", "").strip()[:500]
-            if not upi_qr_url or not (upi_qr_url.startswith("https://") or upi_qr_url.startswith("http://")):
-                flash("QR Image URL must start with https:// or http://", "error")
+            import re
+
+            upi_id = request.form.get("upi_id", "").strip()[:120]
+            if not upi_id or not re.match(r"^[A-Za-z0-9._-]+@[A-Za-z0-9.-]+$", upi_id):
+                flash("Please enter a valid UPI ID (example: yourname@okaxis or name@upi).", "error")
                 return redirect(url_for("admin.qr_settings"))
-            set_setting("upi_qr_url", upi_qr_url)
-            set_setting("upi_id", "")
+            # Switch cleanly to dynamic QR generated from this UPI ID
+            delete_upi_qr_file(current_qr)
+            set_setting("upi_qr_filename", "")
+            set_setting("upi_qr_b64", "")
+            set_setting("upi_qr_url", "")
+            set_setting("upi_id", upi_id)
             set_setting("upi_qr_enabled", "1")
-            log_admin_action(g.current_admin.id, "upi_qr_url_updated", "site_setting", "upi_qr_url")
-            flash("QR image URL saved permanently in database!", "success")
+            log_admin_action(g.current_admin.id, "upi_id_updated", "site_setting", "upi_id")
+            flash("UPI ID saved permanently! Your scannable QR image is now generated automatically.", "success")
         elif action == "remove":
             delete_upi_qr_file(current_qr)
             set_setting("upi_qr_filename", "")
             set_setting("upi_qr_b64", "")
             set_setting("upi_qr_url", "")
+            set_setting("upi_id", "")
             set_setting("upi_qr_enabled", "0")
-            log_admin_action(g.current_admin.id, "upi_qr_removed", "site_setting", "upi_qr_filename")
+            log_admin_action(g.current_admin.id, "upi_qr_removed", "site_setting", "upi_qr")
             flash("UPI QR code removed.", "warning")
         return redirect(url_for("admin.qr_settings"))
 
     has_db_qr = bool(get_setting("upi_qr_b64", ""))
+    upi_id = get_setting("upi_id", "")
     return render_template(
         "admin/qr_settings.html",
-        has_qr=bool(current_qr) or has_db_qr,
+        has_qr=bool(current_qr) or has_db_qr or bool(upi_id),
         qr_enabled=qr_enabled,
-        upi_qr_url=get_setting("upi_qr_url", ""),
+        upi_id=upi_id,
         upi_instructions=get_setting("upi_instructions", "Scan the QR code, pay the exact INR amount, and upload a screenshot of the completed payment."),
     )
 
@@ -631,12 +639,22 @@ def qr_settings():
 @admin_required
 def qr_preview():
     import base64
-    from flask import Response
+    from flask import Response, current_app
+    from app.services.totp_service import build_upi_qr_png_bytes
 
     qr_b64 = get_setting("upi_qr_b64", "")
     if qr_b64:
         return Response(
             base64.b64decode(qr_b64),
+            status=200,
+            mimetype="image/png",
+            headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"},
+        )
+    upi_id = get_setting("upi_id", "")
+    if upi_id:
+        png_bytes = build_upi_qr_png_bytes(upi_id, payee_name=current_app.config.get("SITE_NAME", "Electrofuse"))
+        return Response(
+            png_bytes,
             status=200,
             mimetype="image/png",
             headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"},

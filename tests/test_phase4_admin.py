@@ -293,6 +293,33 @@ def test_qr_upload_and_payment_review_atomic(app, client):
         assert AuditLog.query.filter_by(action="payment_approved").count() == 1
 
 
+    # Verify QR ID generates a real scannable PNG and removes HTTP URL box
+    qr_page = client.get("/admin/qr-settings")
+    assert b"upiQrUrl" not in qr_page.data
+    assert b"upiId" in qr_page.data
+
+    bad_upi = client.post("/admin/qr-settings", data={"action": "save_upi_details", "upi_id": "invalid-upi"}, follow_redirects=True)
+    assert b"valid UPI ID" in bad_upi.data
+
+    ok_upi = client.post("/admin/qr-settings", data={"action": "save_upi_details", "upi_id": "electrofuse@okaxis"}, follow_redirects=True)
+    assert ok_upi.status_code == 200
+    assert b"generated automatically" in ok_upi.data
+
+    gen_qr = client.get("/admin/qr-settings/preview")
+    assert gen_qr.status_code == 200
+    assert gen_qr.mimetype == "image/png"
+    assert gen_qr.data.startswith(b"\x89PNG")
+
+    checkout_qr = client.get("/projects/checkout/upi-qr?project=paid-bot")
+    assert checkout_qr.status_code == 200
+    assert checkout_qr.mimetype == "image/png"
+    assert checkout_qr.data.startswith(b"\x89PNG")
+
+    checkout_html = client.get("/projects/paid-bot/checkout")
+    assert checkout_html.status_code == 200
+    assert b"electrofuse@okaxis" not in checkout_html.data
+
+
 def test_all_in_one_upload_project(app, client):
     _login_admin(client)
     page = client.get("/admin/upload")

@@ -47,6 +47,33 @@ def build_totp_qr_data_uri(secret: str, username: str) -> str:
     return f"data:image/png;base64,{encoded}"
 
 
+def build_upi_qr_png_bytes(upi_id: str, amount: str | float | None = None, payee_name: str = "Electrofuse", note: str = "") -> bytes:
+    """Generate a real scannable UPI payment QR PNG in memory from a UPI ID."""
+    from urllib.parse import quote
+
+    pa = (upi_id or "").strip()
+    params = [
+        f"pa={quote(pa, safe='@._-')}",
+        f"pn={quote((payee_name or 'Electrofuse').strip()[:50], safe='')}",
+        "cu=INR",
+    ]
+    if amount is not None:
+        try:
+            amt_val = float(amount)
+            if amt_val > 0:
+                params.append(f"am={amt_val:.2f}")
+        except (TypeError, ValueError):
+            pass
+    if note:
+        params.append(f"tn={quote(note.strip()[:50], safe='')}")
+
+    upi_uri = "upi://pay?" + "&".join(params)
+    img = qrcode.make(upi_uri)
+    buf = BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
+
+
 def verify_totp_code(secret: str, code: str) -> bool:
     cleaned = (code or "").strip().replace(" ", "").replace("-", "")
     if not cleaned.isdigit() or len(cleaned) != 6:

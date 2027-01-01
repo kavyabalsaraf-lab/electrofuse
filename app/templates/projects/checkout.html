@@ -87,11 +87,7 @@
 
         {% if qr_ready %}
           <div style="display:flex; flex-direction:column; align-items:center; gap:10px; padding:18px; border-radius:var(--radius-md); background:var(--bg-secondary); border:1px solid var(--border-subtle);">
-            {% if upi_qr_url %}
-              <img src="{{ upi_qr_url }}" alt="Electrofuse Static UPI QR Code" style="width:240px; max-width:100%; background:#fff; padding:10px; border-radius:var(--radius-sm);">
-            {% elif has_uploaded_qr %}
-              <img src="{{ url_for('projects.checkout_upi_qr') }}" alt="Electrofuse Static UPI QR Code" style="width:240px; max-width:100%; background:#fff; padding:10px; border-radius:var(--radius-sm);">
-            {% endif %}
+            <img src="{{ url_for('projects.checkout_upi_qr', project=project.slug) }}" alt="Electrofuse UPI QR Code" style="width:240px; max-width:100%; background:#fff; padding:10px; border-radius:var(--radius-sm);">
             <span style="font-size:0.86rem; color:var(--text-secondary);">Pay exact amount: <strong style="color:var(--text-primary);">₹{{ "%.2f"|format(project.price) }}</strong></span>
           </div>
 

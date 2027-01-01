@@ -206,9 +206,10 @@ def project_detail(slug: str):
 
 @projects_bp.route("/projects/checkout/upi-qr")
 def checkout_upi_qr():
-    """Serve the static UPI QR image from DB (permanent), S3/R2, or private_storage/qr/."""
+    """Serve the static UPI QR image from DB (uploaded PNG or generated from UPI ID) or local disk."""
     import base64
-    from flask import Response
+    from flask import Response, current_app
+    from app.services.totp_service import build_upi_qr_png_bytes
 
     if get_setting("upi_qr_enabled", "0") != "1":
         return "QR disabled", 404
@@ -216,6 +217,28 @@ def checkout_upi_qr():
     if qr_b64:
         return Response(
             base64.b64decode(qr_b64),
+            status=200,
+            mimetype="image/png",
+            headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"},
+        )
+    upi_id = get_setting("upi_id", "")
+    if upi_id:
+        project_slug = request.args.get("project", "").strip()
+        amount = None
+        note = "Electrofuse"
+        if project_slug:
+            proj = Project.query.filter_by(slug=project_slug, is_published=True).first()
+            if proj:
+                amount = proj.price
+                note = proj.title
+        png_bytes = build_upi_qr_png_bytes(
+            upi_id,
+            amount=amount,
+            payee_name=current_app.config.get("SITE_NAME", "Electrofuse"),
+            note=note,
+        )
+        return Response(
+            png_bytes,
             status=200,
             mimetype="image/png",
             headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"},
@@ -262,12 +285,13 @@ def checkout(slug: str):
             form_data={},
         )
 
-    upi_qr_url = get_setting("upi_qr_url", "")
-    has_uploaded_qr = bool(get_setting("upi_qr_b64", "")) or bool(get_setting("upi_qr_filename", ""))
-    qr_ready = (
-        get_setting("upi_qr_enabled", "0") == "1"
-        and (has_uploaded_qr or bool(upi_qr_url))
+    has_uploaded_qr = (
+        bool(get_setting("upi_qr_b64", ""))
+        or bool(get_setting("upi_id", ""))
+        or bool(get_setting("upi_qr_filename", ""))
     )
+    qr_ready = get_setting("upi_qr_enabled", "0") == "1" and has_uploaded_qr
+    upi_qr_url = ""
     upi_instructions = get_setting(
         "upi_instructions",
         "Scan the UPI QR code below using any UPI app, pay the exact INR amount shown, enter your name and email, and upload a screenshot of the completed payment. No login or UTR number required.",

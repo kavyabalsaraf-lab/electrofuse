@@ -6,28 +6,28 @@
 <div class="form-grid-2">
   <div class="admin-card" style="display:flex; flex-direction:column; gap:18px;">
     <div>
-      <h2 style="margin-bottom:8px;">QR Image URL (Permanent — No Storage Needed)</h2>
-      <p style="color:var(--text-secondary); font-size:0.88rem;">Paste a direct HTTPS URL to your QR code image so it stays saved permanently inside the database across Render restarts.</p>
+      <h2 style="margin-bottom:8px;">Generate QR From UPI ID (Permanent)</h2>
+      <p style="color:var(--text-secondary); font-size:0.88rem;">Enter your UPI ID once—it is saved permanently in Neon PostgreSQL and automatically generates a scannable QR code image (with the exact project INR amount embedded). Only the <strong>QR image</strong> is shown to buyers.</p>
     </div>
     <form method="post" style="display:flex; flex-direction:column; gap:12px;">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="action" value="save_upi_details">
       <div class="form-group">
-        <label class="form-label" for="upiQrUrl">QR Image URL</label>
-        <input class="form-control" id="upiQrUrl" name="upi_qr_url" type="url" required placeholder="https://..." value="{{ upi_qr_url }}">
+        <label class="form-label" for="upiId">UPI ID (Private — used to generate the QR image)</label>
+        <input class="form-control" id="upiId" name="upi_id" type="text" required placeholder="yourname@okaxis" value="{{ upi_id }}">
       </div>
-      <button type="submit" class="btn btn-primary" style="align-self:flex-start;">Save QR URL</button>
+      <button type="submit" class="btn btn-primary" style="align-self:flex-start;">Save & Generate QR</button>
     </form>
 
     <hr style="border:none; border-top:1px solid var(--border-subtle);">
 
     <div>
-      <h3 style="margin-bottom:8px;">Or Upload QR Image File</h3>
+      <h3 style="margin-bottom:8px;">Or Upload a Custom QR Image File</h3>
       <form method="post" enctype="multipart/form-data" style="display:flex; flex-direction:column; gap:12px;">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="action" value="upload">
         <div class="form-group">
-          <label class="form-label" for="qrImage">Select UPI QR Image (PNG, JPG, JPEG, WEBP)</label>
+          <label class="form-label" for="qrImage">Select UPI QR Image (PNG, JPG, JPEG, WEBP — saved permanently in DB)</label>
           <input class="form-control" id="qrImage" name="qr_image" type="file" accept=".png,.jpg,.jpeg,.webp" required>
         </div>
         <button type="submit" class="btn btn-secondary" style="align-self:flex-start;">Upload QR File</button>
@@ -38,28 +38,24 @@
   <div class="admin-card">
     <div class="admin-card-header">
       <h2>Current QR Preview</h2>
-      {% if (has_qr or upi_qr_url) and qr_enabled %}<span class="badge badge-free">Active</span>{% elif has_qr or upi_qr_url %}<span class="badge badge-paid">Disabled</span>{% else %}<span class="badge badge-error">Not Configured</span>{% endif %}
+      {% if has_qr and qr_enabled %}<span class="badge badge-free">Active</span>{% elif has_qr %}<span class="badge badge-paid">Disabled</span>{% else %}<span class="badge badge-error">Not Configured</span>{% endif %}
     </div>
-    {% if upi_qr_url %}
-      <img src="{{ upi_qr_url }}" alt="UPI QR Preview" style="max-width:260px; border-radius:var(--radius-md); background:#fff; padding:10px; margin-bottom:14px;">
-    {% elif has_qr %}
+    {% if has_qr %}
       <img src="{{ url_for('admin.qr_preview') }}" alt="UPI QR Preview" style="max-width:260px; border-radius:var(--radius-md); background:#fff; padding:10px; margin-bottom:14px;">
-    {% endif %}
-    {% if has_qr or upi_qr_url %}
       <div class="inline-actions">
         <form method="post">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <input type="hidden" name="action" value="toggle">
           <button type="submit" class="btn btn-secondary btn-sm">{{ 'Disable' if qr_enabled else 'Enable' }}</button>
         </form>
-        <form method="post" data-confirm="Remove the UPI QR code image?">
+        <form method="post" data-confirm="Remove the UPI QR code configuration?">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <input type="hidden" name="action" value="remove">
           <button type="submit" class="btn btn-danger btn-sm">Remove QR</button>
         </form>
       </div>
     {% else %}
-      <p style="color:var(--text-secondary);">No QR code image configured yet.</p>
+      <p style="color:var(--text-secondary);">No UPI ID or QR code image configured yet.</p>
     {% endif %}
   </div>
 </div>
