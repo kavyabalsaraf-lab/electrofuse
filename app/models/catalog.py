@@ -44,6 +44,9 @@ class Project(db.Model):
     # Protected Google Drive / external link revealed ONLY after unlock or payment approval
     resource_link = db.Column(db.String(500), default="", nullable=False)
     thumbnail = db.Column(db.String(255), nullable=True)
+    # Permanent thumbnail storage in PostgreSQL/SQLite so Render Free never wipes card images
+    thumbnail_url = db.Column(db.String(500), default="", nullable=False)
+    thumbnail_data = db.Column(db.LargeBinary, nullable=True)
 
     category_id = db.Column(
         db.Integer, db.ForeignKey("categories.id", ondelete="RESTRICT"), nullable=False, index=True

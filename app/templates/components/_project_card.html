@@ -1,6 +1,10 @@
 <article class="project-card">
   <a href="{{ url_for('projects.checkout', slug=project.slug) }}" class="project-thumb" aria-label="Pay for {{ project.title }}">
-    {% if project.thumbnail %}
+    {% if project.thumbnail_url %}
+      <img src="{{ project.thumbnail_url }}" alt="{{ project.title }}" loading="lazy">
+    {% elif project.thumbnail_data %}
+      <img src="{{ url_for('main.project_thumbnail', project_id=project.id) }}" alt="{{ project.title }}" loading="lazy">
+    {% elif project.thumbnail %}
       <img src="{{ url_for('main.thumbnail_media', filename=project.thumbnail) }}" alt="{{ project.title }}" loading="lazy">
     {% else %}
       <svg width="54" height="54" viewBox="0 0 24 24" fill="none" stroke="#168BFF" stroke-opacity="0.55" stroke-width="1.4" aria-hidden="true">

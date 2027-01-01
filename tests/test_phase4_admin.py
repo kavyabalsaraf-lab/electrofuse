@@ -331,7 +331,9 @@ def test_all_in_one_upload_project(app, client):
         assert proj is not None
         assert proj.is_published is True
         assert proj.resource_link == drive_url
+        assert proj.thumbnail_data is not None and len(proj.thumbnail_data) > 0
         assert ProjectFolder.query.filter_by(project_id=proj.id).count() == 6
+        thumb_url = f"/media/project/{proj.id}/thumbnail"
 
         img = ProjectFile.query.filter_by(original_filename="shot1.png").first()
         ino = ProjectFile.query.filter_by(original_filename="robot.ino").first()
@@ -342,6 +344,11 @@ def test_all_in_one_upload_project(app, client):
         assert ino.is_preview is False
         assert sim.is_preview is False
         assert pdf.is_preview is False
+
+    # Thumbnail served permanently from DB bytes
+    t_resp = client.get(thumb_url)
+    assert t_resp.status_code == 200
+    assert t_resp.mimetype == "image/jpeg"
 
     # Drive link MUST be hidden before payment approval
     public_view = client.get("/projects/arduino-line-follower-robot")

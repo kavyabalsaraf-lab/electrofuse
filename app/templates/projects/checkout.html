@@ -21,7 +21,11 @@
     <!-- Order Summary Card -->
     <div class="panel-card" style="display:flex; flex-direction:column; gap:16px;">
       <div class="project-thumb" style="border-radius:var(--radius-sm);">
-        {% if project.thumbnail %}
+        {% if project.thumbnail_url %}
+          <img src="{{ project.thumbnail_url }}" alt="{{ project.title }}">
+        {% elif project.thumbnail_data %}
+          <img src="{{ url_for('main.project_thumbnail', project_id=project.id) }}" alt="{{ project.title }}">
+        {% elif project.thumbnail %}
           <img src="{{ url_for('main.thumbnail_media', filename=project.thumbnail) }}" alt="{{ project.title }}">
         {% else %}
           <svg width="54" height="54" viewBox="0 0 24 24" fill="none" stroke="#168BFF" stroke-opacity="0.55" stroke-width="1.4" aria-hidden="true">

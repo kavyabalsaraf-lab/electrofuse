@@ -155,14 +155,30 @@ def _ensure_project_columns() -> None:
     from sqlalchemy import inspect, text
 
     inspector = inspect(db.engine)
-    if "projects" not in inspector.get_table_names():
-        return
-    cols = {c["name"] for c in inspector.get_columns("projects")}
-    if "resource_link" not in cols:
-        with db.engine.begin() as conn:
-            conn.execute(
-                text("ALTER TABLE projects ADD COLUMN resource_link VARCHAR(500) NOT NULL DEFAULT ''")
-            )
+    dialect = db.engine.dialect.name
+    blob_type = "BYTEA" if dialect == "postgresql" else "BLOB"
+    tables = set(inspector.get_table_names())
+    with db.engine.begin() as conn:
+        if "projects" in tables:
+            cols = {c["name"] for c in inspector.get_columns("projects")}
+            if "resource_link" not in cols:
+                conn.execute(
+                    text("ALTER TABLE projects ADD COLUMN resource_link VARCHAR(500) NOT NULL DEFAULT ''")
+                )
+            if "thumbnail_url" not in cols:
+                conn.execute(
+                    text("ALTER TABLE projects ADD COLUMN thumbnail_url VARCHAR(500) NOT NULL DEFAULT ''")
+                )
+            if "thumbnail_data" not in cols:
+                conn.execute(
+                    text(f"ALTER TABLE projects ADD COLUMN thumbnail_data {blob_type}")
+                )
+        if "payment_requests" in tables:
+            pr_cols = {c["name"] for c in inspector.get_columns("payment_requests")}
+            if "screenshot_data" not in pr_cols:
+                conn.execute(
+                    text(f"ALTER TABLE payment_requests ADD COLUMN screenshot_data {blob_type}")
+                )
 
 
 def _bootstrap_database(app: Flask, Category) -> None:

@@ -7,7 +7,7 @@ from app.models import Category, Project, ProjectFile, ProjectFolder
 from app.routes.admin import admin_bp, admin_required
 from app.routes.admin.core import _delete_public_thumbnail, _parse_inr_price, _unique_project_slug
 from app.services.audit_service import log_admin_action
-from app.services.storage_service import save_private_project_file, save_public_thumbnail
+from app.services.storage_service import compress_thumbnail_bytes, save_private_project_file
 
 # (form_field_name, folder_display_name, is_public_preview)
 UPLOAD_BUCKETS = [
@@ -63,17 +63,21 @@ def upload_project():
             youtube_url = ""
             errors.append(f"YouTube URL: {exc}")
 
-        thumbnail_name = None
+        try:
+            thumbnail_url = _clean_external_url(request.form.get("thumbnail_url", ""))
+        except ValueError as exc:
+            thumbnail_url = ""
+            errors.append(f"Thumbnail URL: {exc}")
+
+        thumbnail_data = None
         thumb_file = request.files.get("thumbnail")
         if thumb_file and thumb_file.filename:
             try:
-                thumbnail_name = save_public_thumbnail(thumb_file)
+                thumbnail_data = compress_thumbnail_bytes(thumb_file)
             except ValueError as exc:
                 errors.append(f"Thumbnail: {exc}")
 
         if errors:
-            if thumbnail_name:
-                _delete_public_thumbnail(thumbnail_name)
             for err in errors:
                 flash(err, "error")
             return render_template("admin/upload_project.html", categories=categories), 400
@@ -91,7 +95,9 @@ def upload_project():
             keywords=request.form.get("keywords", "").strip()[:500],
             youtube_url=youtube_url,
             resource_link=resource_link,
-            thumbnail=thumbnail_name,
+            thumbnail=None,
+            thumbnail_url=thumbnail_url,
+            thumbnail_data=thumbnail_data,
             category_id=category.id,
             price=price,
             is_published=bool(request.form.get("is_published")),

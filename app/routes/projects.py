@@ -17,8 +17,8 @@ from app.models import PaymentRequest, Project, ProjectFile, ProjectFolder, Purc
 from app.services.audit_service import get_setting
 from app.services.storage_service import (
     classify_extension,
+    compress_payment_screenshot_bytes,
     format_file_size,
-    save_payment_screenshot,
 )
 from app.services.streaming_service import (
     render_highlighted_code_from_storage,
@@ -206,9 +206,20 @@ def project_detail(slug: str):
 
 @projects_bp.route("/projects/checkout/upi-qr")
 def checkout_upi_qr():
-    """Serve the static UPI QR image from S3/R2 or private_storage/qr/ for checkout."""
+    """Serve the static UPI QR image from DB (permanent), S3/R2, or private_storage/qr/."""
+    import base64
+    from flask import Response
+
     if get_setting("upi_qr_enabled", "0") != "1":
         return "QR disabled", 404
+    qr_b64 = get_setting("upi_qr_b64", "")
+    if qr_b64:
+        return Response(
+            base64.b64decode(qr_b64),
+            status=200,
+            mimetype="image/png",
+            headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"},
+        )
     filename = get_setting("upi_qr_filename", "")
     if not filename:
         return "QR not configured", 404
@@ -252,7 +263,7 @@ def checkout(slug: str):
         )
 
     upi_qr_url = get_setting("upi_qr_url", "")
-    has_uploaded_qr = bool(get_setting("upi_qr_filename", ""))
+    has_uploaded_qr = bool(get_setting("upi_qr_b64", "")) or bool(get_setting("upi_qr_filename", ""))
     qr_ready = (
         get_setting("upi_qr_enabled", "0") == "1"
         and (has_uploaded_qr or bool(upi_qr_url))
@@ -309,7 +320,7 @@ def checkout(slug: str):
 
         screenshot_file = request.files.get("payment_screenshot")
         try:
-            saved_rel = save_payment_screenshot(screenshot_file, buyer.id, project.id)
+            screenshot_bytes = compress_payment_screenshot_bytes(screenshot_file)
         except ValueError as exc:
             flash(str(exc), "error")
             return render_template(
@@ -345,7 +356,8 @@ def checkout(slug: str):
             user_id=buyer.id,
             project_id=project.id,
             amount=order_amount,
-            screenshot_path=saved_rel,
+            screenshot_path="db",
+            screenshot_data=screenshot_bytes,
             status="pending",
         )
         db.session.add(payment_req)

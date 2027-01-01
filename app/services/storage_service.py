@@ -248,6 +248,56 @@ def delete_upi_qr_file(filename: str | None) -> None:
         pass
 
 
+def compress_thumbnail_bytes(file_storage: FileStorage) -> bytes:
+    """Validate and compress a thumbnail image to lightweight JPEG bytes (~30-60 KB) for DB storage."""
+    if not file_storage or not file_storage.filename:
+        raise ValueError("No thumbnail selected.")
+
+    ext = get_file_extension(file_storage.filename)
+    if ext not in QR_ALLOWED_EXTENSIONS:
+        raise ValueError("Thumbnail must be PNG, JPG, JPEG, or WEBP.")
+
+    data = file_storage.read(max_bytes_for_group("image") + 1)
+    if not data:
+        raise ValueError("Thumbnail file is empty.")
+    if len(data) > max_bytes_for_group("image"):
+        raise ValueError("Thumbnail exceeds 15 MB limit.")
+
+    try:
+        with Image.open(BytesIO(data)) as img:
+            img = img.convert("RGB")
+            img.thumbnail((800, 500))
+            out_buf = BytesIO()
+            img.save(out_buf, format="JPEG", quality=78, optimize=True)
+            return out_buf.getvalue()
+    except (UnidentifiedImageError, OSError) as exc:
+        raise ValueError("Invalid thumbnail image.") from exc
+
+
+def compress_qr_bytes(file_storage: FileStorage) -> bytes:
+    """Validate and compress a static UPI QR image to crisp PNG bytes for permanent DB storage."""
+    if not file_storage or not file_storage.filename:
+        raise ValueError("Please select a QR image file.")
+
+    ext = get_file_extension(file_storage.filename)
+    if ext not in QR_ALLOWED_EXTENSIONS:
+        raise ValueError("QR code image must be PNG, JPG, JPEG, or WEBP.")
+
+    data = file_storage.read(max_bytes_for_group("image") + 1)
+    if not data or len(data) > max_bytes_for_group("image"):
+        raise ValueError("QR image must be non-empty and under 15 MB.")
+
+    try:
+        with Image.open(BytesIO(data)) as img:
+            img = img.convert("RGB")
+            img.thumbnail((720, 720))
+            out_buf = BytesIO()
+            img.save(out_buf, format="PNG", optimize=True)
+            return out_buf.getvalue()
+    except (UnidentifiedImageError, OSError) as exc:
+        raise ValueError("Uploaded QR file is not a valid image.") from exc
+
+
 def save_public_thumbnail(file_storage: FileStorage) -> str:
     """Validate and re-encode a public project thumbnail (S3/R2 when enabled, else static/uploads)."""
     if not file_storage or not file_storage.filename:
@@ -311,6 +361,32 @@ def save_upi_qr_image(file_storage: FileStorage) -> str:
             return filename
     except (UnidentifiedImageError, OSError) as exc:
         raise ValueError("Uploaded QR file is not a valid image.") from exc
+
+
+def compress_payment_screenshot_bytes(file_storage: FileStorage) -> bytes:
+    """Validate and compress a UPI payment screenshot to JPEG bytes for permanent DB storage."""
+    if not file_storage or not file_storage.filename:
+        raise ValueError("Please upload a screenshot of your completed UPI payment.")
+
+    ext = get_file_extension(file_storage.filename)
+    if ext not in QR_ALLOWED_EXTENSIONS:
+        raise ValueError("Payment screenshot must be PNG, JPG, JPEG, or WEBP.")
+
+    data = file_storage.read(max_bytes_for_group("image") + 1)
+    if not data:
+        raise ValueError("Uploaded screenshot is empty.")
+    if len(data) > max_bytes_for_group("image"):
+        raise ValueError("Payment screenshot exceeds the 15 MB limit.")
+
+    try:
+        with Image.open(BytesIO(data)) as img:
+            img = img.convert("RGB")
+            img.thumbnail((1280, 1280))
+            out_buf = BytesIO()
+            img.save(out_buf, format="JPEG", quality=80, optimize=True)
+            return out_buf.getvalue()
+    except (UnidentifiedImageError, OSError) as exc:
+        raise ValueError("Uploaded file is not a valid screenshot image.") from exc
 
 
 def save_payment_screenshot(file_storage: FileStorage, user_id: int, project_id: int) -> str:

@@ -220,6 +220,32 @@ def terms():
     return render_template("main/terms.html")
 
 
+@main_bp.route("/media/project/<int:project_id>/thumbnail")
+def project_thumbnail(project_id: int):
+    from flask import Response, abort
+    from app.extensions import db
+
+    project = db.session.get(Project, project_id)
+    if not project:
+        abort(404)
+    if project.thumbnail_data:
+        return Response(
+            bytes(project.thumbnail_data),
+            status=200,
+            mimetype="image/jpeg",
+            headers={"Cache-Control": "public, max-age=604800", "X-Content-Type-Options": "nosniff"},
+        )
+    if project.thumbnail:
+        return serve_stored_asset(
+            prefix="thumbnails",
+            local_dir_key="PUBLIC_UPLOADS_DIR",
+            relative_path=project.thumbnail,
+            mime_type="image/jpeg",
+            cache_control="public, max-age=604800",
+        )
+    abort(404)
+
+
 @main_bp.route("/media/thumbnails/<path:filename>")
 def thumbnail_media(filename: str):
     return serve_stored_asset(

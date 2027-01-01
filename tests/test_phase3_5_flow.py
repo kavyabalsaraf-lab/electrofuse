@@ -186,8 +186,13 @@ def test_guest_paid_checkout_upi_screenshot_and_admin_unlock(app, client):
     # Admin manually approves -> unlocks folder for this guest browser!
     client.post("/admin/login", data={"username": "admin1", "password": "AdminPass!123"})
     with app.app_context():
-        pr_id = PaymentRequest.query.first().id
+        pr = PaymentRequest.query.first()
+        pr_id = pr.id
+        assert pr.screenshot_data is not None and len(pr.screenshot_data) > 0
         assert Purchase.query.first().status == "pending"
+    shot_resp = client.get(f"/admin/payments/{pr_id}/screenshot")
+    assert shot_resp.status_code == 200
+    assert shot_resp.mimetype == "image/jpeg"
     assert client.post(f"/admin/payments/{pr_id}/review", data={"action": "approve"}).status_code == 302
 
     stream = client.get(f"/projects/esp32-weather-node/file/{lock_id}/stream")

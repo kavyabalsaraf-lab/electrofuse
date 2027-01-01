@@ -27,11 +27,11 @@ from app.routes.admin import admin_bp, admin_required
 from app.services.audit_service import get_setting, log_admin_action, set_setting
 from app.services.storage_service import (
     all_allowed_extensions_sorted,
+    compress_qr_bytes,
+    compress_thumbnail_bytes,
     delete_private_project_file,
     delete_public_thumbnail as _delete_public_thumbnail,
     delete_upi_qr_file,
-    save_public_thumbnail,
-    save_upi_qr_image,
 )
 from app.services.streaming_service import serve_stored_asset
 from app.utils.security import safe_slug
@@ -151,17 +151,19 @@ def project_create():
             price = Decimal("0.00")
             errors.append(str(exc))
 
-        thumbnail_name = None
+        thumbnail_url = request.form.get("thumbnail_url", "").strip()
+        if thumbnail_url and not (thumbnail_url.startswith("https://") or thumbnail_url.startswith("http://")):
+            errors.append("Thumbnail URL must start with https:// or http://")
+
+        thumbnail_data = None
         thumb_file = request.files.get("thumbnail")
         if thumb_file and thumb_file.filename:
             try:
-                thumbnail_name = save_public_thumbnail(thumb_file)
+                thumbnail_data = compress_thumbnail_bytes(thumb_file)
             except ValueError as exc:
                 errors.append(str(exc))
 
         if errors:
-            if thumbnail_name:
-                _delete_public_thumbnail(thumbnail_name)
             for err in errors:
                 flash(err, "error")
             return render_template("admin/project_form.html", project=None, categories=categories), 400
@@ -179,7 +181,9 @@ def project_create():
             keywords=keywords[:500],
             youtube_url=youtube_url[:500],
             resource_link=resource_link[:500],
-            thumbnail=thumbnail_name,
+            thumbnail=None,
+            thumbnail_url=thumbnail_url[:500],
+            thumbnail_data=thumbnail_data,
             category_id=category.id,
             price=price,
             is_published=is_published,
@@ -247,24 +251,28 @@ def project_edit(project_id: int):
             price = project.price
             errors.append(str(exc))
 
-        new_thumb = None
+        thumbnail_url = request.form.get("thumbnail_url", "").strip()
+        if thumbnail_url and not (thumbnail_url.startswith("https://") or thumbnail_url.startswith("http://")):
+            errors.append("Thumbnail URL must start with https:// or http://")
+
+        new_thumb_data = None
         thumb_file = request.files.get("thumbnail")
         if thumb_file and thumb_file.filename:
             try:
-                new_thumb = save_public_thumbnail(thumb_file)
+                new_thumb_data = compress_thumbnail_bytes(thumb_file)
             except ValueError as exc:
                 errors.append(str(exc))
 
         if errors:
-            if new_thumb:
-                _delete_public_thumbnail(new_thumb)
             for err in errors:
                 flash(err, "error")
             return render_template("admin/project_form.html", project=project, categories=categories), 400
 
-        if new_thumb:
+        if new_thumb_data:
             _delete_public_thumbnail(project.thumbnail)
-            project.thumbnail = new_thumb
+            project.thumbnail = None
+            project.thumbnail_data = new_thumb_data
+        project.thumbnail_url = thumbnail_url[:500]
 
         if title != project.title:
             project.title = title
@@ -448,9 +456,18 @@ def payments():
 @admin_bp.route("/payments/<int:req_id>/screenshot")
 @admin_required
 def payment_screenshot(req_id: int):
+    from flask import Response
+
     pr = db.session.get(PaymentRequest, req_id)
     if not pr:
         return "Not found", 404
+    if pr.screenshot_data:
+        return Response(
+            bytes(pr.screenshot_data),
+            status=200,
+            mimetype="image/jpeg",
+            headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"},
+        )
     return serve_stored_asset(
         prefix="payment_screenshots",
         local_dir_key="PRIVATE_PAYMENTS_DIR",
@@ -560,18 +577,21 @@ def qr_settings():
     if request.method == "POST":
         action = request.form.get("action", "upload")
         if action == "upload":
+            import base64
+
             file_obj = request.files.get("qr_image")
             try:
-                filename = save_upi_qr_image(file_obj)
+                qr_bytes = compress_qr_bytes(file_obj)
             except ValueError as exc:
                 flash(str(exc), "error")
                 return redirect(url_for("admin.qr_settings"))
 
             delete_upi_qr_file(current_qr)
-            set_setting("upi_qr_filename", filename)
+            set_setting("upi_qr_filename", "")
+            set_setting("upi_qr_b64", base64.b64encode(qr_bytes).decode("ascii"))
             set_setting("upi_qr_enabled", "1")
-            log_admin_action(g.current_admin.id, "upi_qr_updated", "site_setting", "upi_qr_filename")
-            flash("Static UPI QR code updated securely.", "success")
+            log_admin_action(g.current_admin.id, "upi_qr_updated", "site_setting", "upi_qr_b64")
+            flash("QR code image saved permanently inside the database!", "success")
         elif action == "toggle":
             new_val = "0" if qr_enabled else "1"
             set_setting("upi_qr_enabled", new_val)
@@ -590,15 +610,17 @@ def qr_settings():
         elif action == "remove":
             delete_upi_qr_file(current_qr)
             set_setting("upi_qr_filename", "")
+            set_setting("upi_qr_b64", "")
             set_setting("upi_qr_url", "")
             set_setting("upi_qr_enabled", "0")
             log_admin_action(g.current_admin.id, "upi_qr_removed", "site_setting", "upi_qr_filename")
             flash("UPI QR code removed.", "warning")
         return redirect(url_for("admin.qr_settings"))
 
+    has_db_qr = bool(get_setting("upi_qr_b64", ""))
     return render_template(
         "admin/qr_settings.html",
-        has_qr=bool(current_qr),
+        has_qr=bool(current_qr) or has_db_qr,
         qr_enabled=qr_enabled,
         upi_qr_url=get_setting("upi_qr_url", ""),
         upi_instructions=get_setting("upi_instructions", "Scan the QR code, pay the exact INR amount, and upload a screenshot of the completed payment."),
@@ -608,6 +630,17 @@ def qr_settings():
 @admin_bp.route("/qr-settings/preview")
 @admin_required
 def qr_preview():
+    import base64
+    from flask import Response
+
+    qr_b64 = get_setting("upi_qr_b64", "")
+    if qr_b64:
+        return Response(
+            base64.b64decode(qr_b64),
+            status=200,
+            mimetype="image/png",
+            headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"},
+        )
     filename = get_setting("upi_qr_filename", "")
     if not filename:
         return "No QR configured", 404

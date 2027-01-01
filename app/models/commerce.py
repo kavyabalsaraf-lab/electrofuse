@@ -58,6 +58,8 @@ class PaymentRequest(db.Model):
     )
     amount = db.Column(db.Numeric(10, 2), nullable=False)
     screenshot_path = db.Column(db.String(500), nullable=False)
+    # Permanent screenshot bytes in PostgreSQL/SQLite so payment proofs survive Render restarts
+    screenshot_data = db.Column(db.LargeBinary, nullable=True)
     # pending | approved | rejected
     status = db.Column(db.String(20), default="pending", nullable=False, index=True)
     rejection_reason = db.Column(db.Text, nullable=True)
