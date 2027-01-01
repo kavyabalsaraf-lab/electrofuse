@@ -460,7 +460,7 @@ def payment_screenshot(req_id: int):
 
     pr = db.session.get(PaymentRequest, req_id)
     if not pr:
-        return "Not found", 404
+        return "Payment request not found", 404
     if pr.screenshot_data:
         return Response(
             bytes(pr.screenshot_data),
@@ -468,6 +468,8 @@ def payment_screenshot(req_id: int):
             mimetype="image/jpeg",
             headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"},
         )
+    if not pr.screenshot_path or pr.screenshot_path == "db":
+        return "Screenshot image was not saved for this older payment request.", 404
     return serve_stored_asset(
         prefix="payment_screenshots",
         local_dir_key="PRIVATE_PAYMENTS_DIR",

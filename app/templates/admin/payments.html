@@ -24,7 +24,16 @@
               <td><strong>{{ pr.user.name }}</strong><div style="font-size:0.78rem; color:var(--text-muted);">{{ pr.user.email }}</div></td>
               <td>{{ pr.project.title }}</td>
               <td>₹{{ "%.2f"|format(pr.amount) }}</td>
-              <td><a class="auth-link" target="_blank" href="{{ url_for('admin.payment_screenshot', req_id=pr.id) }}">View Screenshot ↗</a></td>
+              <td>
+                {% if pr.screenshot_data or (pr.screenshot_path and pr.screenshot_path != 'db') %}
+                  <a class="auth-link" target="_blank" href="{{ url_for('admin.payment_screenshot', req_id=pr.id) }}" style="display:inline-flex; flex-direction:column; align-items:flex-start; gap:6px;">
+                    <img src="{{ url_for('admin.payment_screenshot', req_id=pr.id) }}" alt="Payment proof #{{ pr.id }}" style="width:96px; height:64px; object-fit:cover; border-radius:6px; border:1px solid var(--border-subtle); background:#080B14;">
+                    <span style="font-size:0.78rem;">Open Full Size ↗</span>
+                  </a>
+                {% else %}
+                  <span class="badge badge-paid">No image stored</span>
+                {% endif %}
+              </td>
               <td><span class="badge badge-{{ 'free' if pr.status == 'approved' else ('paid' if pr.status == 'pending' else 'error') }}">{{ pr.status }}</span></td>
               <td>
                 {% if pr.status == 'pending' %}
