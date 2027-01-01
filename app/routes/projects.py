@@ -390,7 +390,7 @@ def checkout(slug: str):
         _record_guest_payment(project.id, payment_req.id)
 
         flash(
-            "Payment screenshot submitted! Once the administrator approves it, your project folder will unlock on this browser.",
+            "Your payment has gone for verification. Please wait until the admin verifies it.",
             "success",
         )
         return redirect(url_for("projects.checkout", slug=project.slug))

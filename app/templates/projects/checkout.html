@@ -63,12 +63,20 @@
         </form>
 
       {% elif has_pending %}
-        <div class="badge badge-paid" style="align-self:flex-start;">Pending Verification</div>
-        <h2>Payment Proof Submitted</h2>
-        <p style="color:var(--text-secondary);">We received your UPI payment screenshot for <strong>₹{{ "%.2f"|format(latest_payment.amount) }}</strong> (Request #{{ latest_payment.id }}). The administrator will manually confirm receipt in the UPI/bank account and unlock your project folder.</p>
-        <div style="display:flex; flex-wrap:wrap; gap:10px;">
-          <a href="{{ url_for('projects.user_dashboard') }}" class="btn btn-primary">Go to My Dashboard</a>
-          <a href="{{ url_for('projects.project_detail', slug=project.slug) }}" class="btn btn-secondary">Back to Preview</a>
+        <div style="padding:22px; border-radius:var(--radius-md); background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.45); display:flex; flex-direction:column; gap:12px;">
+          <div class="badge badge-paid" style="align-self:flex-start;">Pending Verification</div>
+          <h2 style="font-size:1.45rem;">Your Payment Has Gone for Verification</h2>
+          <p style="color:var(--text-primary); font-size:0.98rem;">
+            Please wait until the admin verifies your payment.
+          </p>
+          <p style="color:var(--text-secondary); font-size:0.88rem;">
+            We received your payment screenshot for <strong>₹{{ "%.2f"|format(latest_payment.amount) }}</strong> (Request <strong>#{{ latest_payment.id }}</strong>). Once the administrator confirms your payment, your project folder and Google Drive link will unlock automatically here and under <strong>My Orders</strong>.
+          </p>
+          <div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:4px;">
+            <a href="{{ url_for('projects.checkout', slug=project.slug) }}" class="btn btn-primary">↻ Check Verification Status</a>
+            <a href="{{ url_for('projects.user_dashboard') }}" class="btn btn-secondary">Go to My Orders</a>
+            <a href="{{ url_for('projects.project_detail', slug=project.slug) }}" class="btn btn-ghost">Back to Preview</a>
+          </div>
         </div>
 
       {% else %}
